@@ -393,6 +393,33 @@
   - Mobile ARM64 JVM unit tests: 37 suites, 358 tests, 0 failures.
   - API 28 ARM64 emulator (`cinema-api28-arm64`) instrumentation tests: 13/13 OK (`CinemaEpisodePanelAndroidTest` 1/1, `PosterKeepShelfIntegrationTest` 7/7, `PosterSourceSearchIntegrationTest` 5/5).
 - Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`) scroll frame pacing and live MPV replay/refresh/subtitle-return acceptance after installing the next release.
+- Committed & pushed as `92c9039e3` on `origin/fongmi`.
+- Published Release **`0.1.20`** (`version_code=219169113`, tag `build-46341454432-1`, GitHub Actions run `46341454432`, both `build` and `publish` green):
+  - TV ARMv7 APK: `leanback-armeabi_v7a-coexist.apk` (`78,952,432 B`, SHA-256 `dfb4a5441ccefa2ab9135d10d8852adca2fb76f8c069460d094e1f0cb64a8e85`) + `leanback-coexist.json` (`code=219169113`, `name=0.1.20`).
+  - Phone ARM64 APK: `mobile-arm64_v8a-coexist.apk` (`75,395,404 B`, SHA-256 `7ca3695695178d7ffdaa33095d96b617e5ce3d6d0466960f6976ee9e4a5d8742`) + `mobile-coexist.json` (`code=219169113`, `name=0.1.20`).
+
+## Implemented — `0.2.0` Upstream Baseline Upgrade (`17abcd74` → `17c4ff7d`, Media Library + Airing Calendar) — 2026-11-30
+- User request: after publishing `0.1.20`, perform the major baseline upgrade ("大改") bringing in `wobuhui666/TV` latest `ui/apple-tv-redesign` (`17c4ff7d15bbcd140f37c6a474e915d80ed44132`), including the Apple TV-style Media Library (媒体库 / 简洁 / 经典 3-mode experience, Room DB v38→v39, `LibraryDetailActivity`), Airing Calendar (`AiringCalendarActivity`, TMDB/Trakt/Bangumi sync), PR #123 Exo decoder fallback isolation & Media3 `danmaku-render-index.patch`, and PR #140 playback speed toolbar / MPV color & format fixes / web live logs.
+- Key rebase & compatibility changes (working tree only — NOT committed/pushed yet):
+  - `distribution/baseline.json`: bumped `tv.commit` to `17c4ff7d15bbcd140f37c6a474e915d80ed44132`; updated `nativeArchives` SHA-256 for `mpv-android-ffmpeg9-native.zip` (`d93e4f9239c1...`) and `mpv-android-ffmpeg9-bridge.zip` (`5be68fb11ba3...`); removed 3 now-upstreamed overlays (`VodCardMetadataView.kt`, `view_vod_card_metadata.xml`, `VodPlaybackControllerTest.java`; copies `130 → 127`); verified all 40 retired Sherpa `removals` remain byte-identical upstream; updated `cinemaPatchSha256` (`24b7bd38a194...`) and `cinemaDanmakuPatchSha256` (`b35837aa657a...`).
+  - `distribution/cinema-danmaku.patch` (7 files): rebased `PlayerManager.java` on PR #123 (`pendingDecodeFallbackReset` preserved alongside `cinemaProbe.mediaStarted()`).
+  - `distribution/cinema.patch` (106 files, net -1,440 lines after dropping 17 upstreamed Batch 2 files):
+    - `RexFeedLoader.java`: unified upstream's `REXNOW_REGIONAL` grouping + TMDB fallback + full-page caching with Cinema's bounded concurrency (`maxConcurrent`, `inFlight`, per-section tags/timeouts) and live direct Douban fallback.
+    - `RexNowClient.java`: scoped the 30-minute `regionalManifestBody` cache and in-flight coalescing to the active `OkHttpClient` identity so production singleton caching stays intact while upstream `RexRegionalFeedTest` per-test mock clients stay isolated.
+    - `JetStreamVodControlView.kt`: passed `playing` to upstream PR #140's `MediaTitle(Modifier.fillMaxWidth(), playing)` inside Cinema's `ControlPanel()`.
+    - `PosterHomeController.java` & `PosterHomeCatalog.java`: kept upstream's `compactHero` (supporting new `cn_movie`/`cn_tv`/`cn_top_movie`/`cn_top_tv` shelves) + `renderLibrarySpotlights()` alongside Cinema's `CinemaHeroSnapshot` instant cold-start hero guard and `dailyHero` / `dayIndex()` for classic mode.
+    - `SearchActivity.java`: preserved upstream's `wordWorker` / `postOnAnimation` / `publishWords` pipeline alongside Cinema's `localSearchTask` / `mergeLocal` and `setWords(List)` focus-retention helper.
+    - `app/proguard-rules.pro`: proactively added `-keep` rules for `CalendarAccountToken`, `CalendarFollow`, and `CalendarProvider` so Release R8 (`minifyEnabled = true`) cannot obfuscate Gson-serialized calendar credentials/follows.
+    - Preserved all Cinema features: Batch 1 detail D-pad Right/Left/Up/Down focus fix, `SearchRelevance` `\p{script=Han}` Android 9 regex fix, built-in/discovered/LAN sources, amber theme defaults, OTA validation, telemetry/Crashly/EventLog, and 40 Sherpa removals.
+  - Overlays updated: `CinemaHomeFeedPlan.java` & `CinemaHomeFeedPlanTest.java` (aligned with `17c4ff7d` `compactKeys` via `RexSections.byKey`), `CinemaOptimizationTest.java` (mock `OkHttp.client` alongside `TmdbNetwork.client` to avoid JVM `conscrypt_jni` `UnsatisfiedLinkError`).
+- Verification evidence (local, uncommitted):
+  - Pristine clean `17c4ff7d` worktree `git apply --check` + sequential `git apply` for both `cinema.patch` and `cinema-danmaku.patch`: PASS.
+  - `scripts/cinema-prepare.py` (including Media3 `paused-danmaku-toggle.patch` + `danmaku-render-index.patch`, 127 overlays, 40 Sherpa removals) & `scripts/cinema-verify-inputs.py`: PASS; `scripts/tests/test_cinema_*.py`: 32/32 OK.
+  - JVM unit tests: full Leanback ARMv7 (`1,541` tests) + Mobile ARM64 (`1,469` tests) ran; after fixing the 3 compatibility regressions (`RexRegionalFeedTest`, `CinemaOptimizationTest`, `CinemaHomeFeedPlanTest`), all 7 fixed cases plus all `calendar.*`, `library.*`, `PosterHomeCatalogTest`, `RexNowManifestCoalesceTest` passed on both TV and Mobile (only pre-existing macOS APFS case-sensitivity `LocalSubtitleScannerTest` 3 cases fail on macOS).
+  - Signed Release R8 builds & payload hygiene (`scripts/cinema-packaging.py`): TV ARMv7 Release (`79,394,721 B`, 38 stripped native libs, 2 test-free Python archives) PASS; Phone ARM64 Release (`75,656,707 B`, 34 stripped native libs, 2 test-free Python archives) PASS.
+  - API 28 ARM64 emulator (`cinema-api28-arm64`, Android 9): 22/22 instrumentation tests PASS (`LibraryMigrationAndroidTest` 3/3 Room v38→v39, `CinemaEpisodePanelAndroidTest` 1/1, `CinemaFeedLoaderAndroidTest` 4/4, `PosterKeepShelfIntegrationTest` 7/7, `CinemaLocalSearchAndroidTest` 2/2, `PosterSourceSearchIntegrationTest` 5/5); `HomeActivity` (new Media Library with `Home | Library | Live | Calendar | Search | My TV | Setting` top tabs) launched in 1,935ms and rendered cleanly with zero crash (`scratch/cinema-0.2.0-api28/home-library.png`).
+- Next step: awaiting 小帅's explicit consent to `git commit`, `git push`, and publish `0.2.0` (`version_code=219169114` or auto clock code).
+- Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) D-pad navigation in Media Library / Airing Calendar, Room v38→v39 upgrade over real existing user data, and live playback acceptance after installing `0.2.0`.
 
 ## Not yet verified
 - Android 9 installation and hardware decoding on the user's ARMv7 television.

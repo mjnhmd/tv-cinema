@@ -7,6 +7,7 @@ import com.fongmi.android.tv.monitoring.CinemaNetworkTrace;
 import com.fongmi.android.tv.source.PosterSourceResults;
 import com.fongmi.android.tv.source.SearchRelevance;
 import com.github.catvod.bean.Proxy;
+import com.github.catvod.net.OkHttp;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
@@ -63,8 +64,12 @@ public class CinemaOptimizationTest {
         Field tmdbField = TmdbNetwork.class.getDeclaredField("client");
         tmdbField.setAccessible(true);
         Object oldClient = tmdbField.get(null);
+        Field okField = OkHttp.class.getDeclaredField("client");
+        okField.setAccessible(true);
+        Object oldOkClient = okField.get(OkHttp.get());
         try {
             tmdbField.set(null, client);
+            okField.set(OkHttp.get(), client);
             HttpUrl url = server.url("/3/search/tv?query=test&language=zh-CN");
             CountDownLatch done = new CountDownLatch(2);
             List<String> bodies = new CopyOnWriteArrayList<>();
@@ -96,6 +101,7 @@ public class CinemaOptimizationTest {
             release.countDown();
             TmdbSearchCache.clear();
             tmdbField.set(null, oldClient);
+            okField.set(OkHttp.get(), oldOkClient);
             client.dispatcher().executorService().shutdownNow();
             client.connectionPool().evictAll();
             server.shutdown();
@@ -120,8 +126,12 @@ public class CinemaOptimizationTest {
         Field tmdbField = TmdbNetwork.class.getDeclaredField("client");
         tmdbField.setAccessible(true);
         Object oldClient = tmdbField.get(null);
+        Field okField = OkHttp.class.getDeclaredField("client");
+        okField.setAccessible(true);
+        Object oldOkClient = okField.get(OkHttp.get());
         try {
             tmdbField.set(null, client);
+            okField.set(OkHttp.get(), client);
             HttpUrl url = server.url("/3/search/movie?query=shared");
             AtomicInteger cancelledHits = new AtomicInteger();
             CountDownLatch activeDone = new CountDownLatch(1);
@@ -146,6 +156,7 @@ public class CinemaOptimizationTest {
             release.countDown();
             TmdbSearchCache.clear();
             tmdbField.set(null, oldClient);
+            okField.set(OkHttp.get(), oldOkClient);
             client.dispatcher().executorService().shutdownNow();
             client.connectionPool().evictAll();
             server.shutdown();

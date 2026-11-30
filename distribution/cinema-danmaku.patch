@@ -156,7 +156,7 @@ index 936bb3cb6d42cfbd07cb6247b137b8051b963dde..8b436541ceaa06623fed419df6f1d20e
          return text != null && (text.contains("<d ") || text.contains("<d\t") || text.contains("<d\n"));
      }
 diff --git a/app/src/main/java/com/fongmi/android/tv/player/PlayerManager.java b/app/src/main/java/com/fongmi/android/tv/player/PlayerManager.java
-index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc2a0d496f 100644
+index a5dfecebb3a24650dc42d95c8cea2f271a82d1d1..d28d483ee1432171e89d19eac607c3af000e6448 100644
 --- a/app/src/main/java/com/fongmi/android/tv/player/PlayerManager.java
 +++ b/app/src/main/java/com/fongmi/android/tv/player/PlayerManager.java
 @@ -28,9 +28,11 @@ import com.fongmi.android.tv.bean.Result;
@@ -180,7 +180,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
      private Sub pendingPrimarySubtitle;
      private Format pendingSecondarySubtitle;
  
-@@ -99,6 +103,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -100,6 +104,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public void release() {
@@ -188,7 +188,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          timeshift.clear();
          stopParse();
          App.removeCallbacks(runnable);
-@@ -464,14 +469,18 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -472,14 +477,18 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public void play() {
@@ -207,7 +207,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          pendingTimeshiftRebuild = false;
          timeshift.clear();
          App.removeCallbacks(runnable);
-@@ -480,6 +489,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -488,6 +497,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public void clearMediaItems() {
@@ -215,7 +215,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          timeshift.clear();
          player.clearMediaItems();
      }
-@@ -493,6 +503,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -501,6 +511,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public void replay(long positionMs) {
@@ -223,7 +223,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          if (timeshift.isActive()) timeshift.seekTo(positionMs);
          else if (positionMs == C.TIME_UNSET) player.seekToDefaultPosition();
          else player.seekTo(positionMs);
-@@ -500,6 +511,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -508,6 +519,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public void seekTo(long time) {
@@ -231,7 +231,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          if (timeshift.isActive()) timeshift.seekTo(time);
          else player.seekTo(time);
      }
-@@ -526,6 +538,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -534,6 +546,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public void clear() {
@@ -239,7 +239,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          pendingPrimarySubtitle = null;
          pendingSecondarySubtitle = null;
          pendingTimeshiftRebuild = false;
-@@ -628,6 +641,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -636,6 +649,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
  
      private void handleDecodeError(PlaybackException e) {
          if (++retry > 1) {
@@ -247,7 +247,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
              callback.onError(engine.getErrorMessage(e));
          } else {
              Notify.show(R.string.error_decode_fallback);
-@@ -656,6 +670,8 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -664,6 +678,8 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      private void onPlayTimeout() {
@@ -256,15 +256,15 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          if (retryWithSoftwareEngine()) return;
          stop();
          callback.onError(ResUtil.getString(R.string.error_play_timeout));
-@@ -769,6 +785,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
-         audioRecoveryKey = null;
+@@ -778,6 +794,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
          retry = 0;
+         pendingDecodeFallbackReset = true;
          this.spec = spec;
 +        cinemaProbe.begin(false);
          pendingTimeshiftRebuild = false;
          timeshift.start(spec);
          setMediaItem(timeout, timeshift.isActive() ? C.TIME_UNSET : startPositionMs);
-@@ -789,6 +806,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -799,6 +816,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
          pendingTimeshiftRebuild = false;
          timeshift.clear();
          spec = PlaySpec.fromParse(result, key, metadata);
@@ -272,15 +272,15 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          parseJob = ParseJob.create(this).start(result, useParse);
      }
  
-@@ -805,6 +823,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
-             return;
+@@ -823,6 +841,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+                 restorePlaybackParameters(parameters);
+             }
          }
-         ensureEngine(spec.checkUa());
 +        cinemaProbe.mediaStarted();
          engine.start(spec, startPositionMs);
          setDanmakus(spec.getDanmakus());
          App.post(runnable, timeout);
-@@ -813,6 +832,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -831,6 +850,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      private void rejectMediaItem(PlaySpec spec) {
@@ -288,7 +288,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          App.removeCallbacks(runnable);
          engine.stop();
          stopParse();
-@@ -880,6 +900,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -898,6 +918,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      }
  
      public Danmaku getSelectedDanmaku() {
@@ -296,7 +296,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          return getSelectedDanmaku(getDanmakus());
      }
  
-@@ -918,6 +939,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -936,6 +957,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
      @Override
      public void onParseError() {
          DiagnosticLog.record("parse", "failed");
@@ -304,7 +304,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          pendingStartPositionMs = C.TIME_UNSET;
          callback.onError(ResUtil.getString(R.string.error_play_parse));
      }
-@@ -952,6 +974,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -970,6 +992,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
  
          @Override
          public void onPlaybackStateChanged(int state) {
@@ -312,7 +312,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
              DiagnosticLog.record("playback", "state=" + state + " engine=" + (engine == null ? "none" : engine.getType()));
              if (state == Player.STATE_READY || state == Player.STATE_ENDED) App.removeCallbacks(runnable);
              if (state == Player.STATE_READY) {
-@@ -964,6 +987,19 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -982,6 +1005,19 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
              }
          }
  
@@ -332,7 +332,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
          @Override
          public void onTracksChanged(@NonNull Tracks tracks) {
              if (tracks.isEmpty()) return;
-@@ -994,6 +1030,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -1012,6 +1048,7 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
              DiagnosticLog.record("playback", "errorCode=" + e.errorCode);
              DiagnosticLog.record("playback", e);
              if (spec == null) return;
@@ -340,7 +340,7 @@ index be88fdbc9c6ba98bb935f85982683dc8c64dc6e9..42cab36bde8e67487e1321456469ecbc
              PlayerEngine.ErrorAction action = engine.handleError(e);
              if (action != PlayerEngine.ErrorAction.RECOVERED) App.removeCallbacks(runnable);
              switch (action) {
-@@ -1006,4 +1043,15 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
+@@ -1029,4 +1066,15 @@ public class PlayerManager implements ParseCallback, TimeshiftPlayback.Host {
          }
      };
  
