@@ -1,7 +1,11 @@
 package com.fongmi.android.tv.utils;
 
 import com.fongmi.android.tv.bean.History;
+import com.fongmi.android.tv.bean.Site;
+import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.monitoring.CinemaNetworkTrace;
+import com.fongmi.android.tv.source.PosterSourceResults;
+import com.fongmi.android.tv.source.SearchRelevance;
 import com.github.catvod.bean.Proxy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -215,5 +219,38 @@ public class CinemaOptimizationTest {
         HttpUrl mediaUrl = HttpUrl.get("http://127.0.0.1:9978/media?id=1");
         Request mediaReq = new Request.Builder().url(mediaUrl).build();
         assertFalse((Boolean) skip.invoke(null, mediaReq, mediaUrl));
+    }
+
+    @Test
+    public void posterSourceResultsPrepareMatchesDirectAdd() {
+        Vod matching = testVod("site-a", "1", "庆余年", "电视剧");
+        Vod wrongKind = testVod("site-b", "2", "庆余年", "电影");
+        Vod unrelated = testVod("site-c", "3", "完全无关", "电视剧");
+
+        List<Vod> batch = List.of(matching, wrongKind, unrelated);
+        SearchRelevance.Query query = new SearchRelevance.Query("庆余年", List.of(), "", null);
+
+        PosterSourceResults direct = new PosterSourceResults(query, "site-a", List.of("site-a", "site-b", "site-c"), "tv", List.of());
+        direct.add(batch);
+
+        PosterSourceResults prepared = new PosterSourceResults(query, "site-a", List.of("site-a", "site-b", "site-c"), "tv", List.of());
+        prepared.addPrepared(PosterSourceResults.prepare(batch, query, "tv"));
+
+        assertEquals(direct.snapshot(true), prepared.snapshot(true));
+        assertEquals(direct.hiddenCount(), prepared.hiddenCount());
+        assertEquals(1, prepared.snapshot(true).size());
+        assertEquals("site-a", prepared.snapshot(true).get(0).vod().getSiteKey());
+    }
+
+    private static Vod testVod(String site, String id, String name, String type) {
+        Vod vod = new Vod() {
+            @Override public boolean isFolder() { return false; }
+            @Override public boolean isAction() { return false; }
+        };
+        vod.setSite(Site.get(site, site));
+        vod.setId(id);
+        vod.setName(name);
+        vod.setTypeName(type);
+        return vod;
     }
 }

@@ -1,8 +1,20 @@
 diff --git a/app/build.gradle b/app/build.gradle
-index 19f91509e0c4753dbed3ba68e8504053fff624d3..8cb0d6b57e6c11b7c37840ca65497f5937c9f6b7 100644
+index 19f91509e0c4753dbed3ba68e8504053fff624d3..be2c365614bc695a44064ebafc60b5373c329a76 100644
 --- a/app/build.gradle
 +++ b/app/build.gradle
-@@ -50,6 +50,10 @@ android {
+@@ -38,6 +38,11 @@ def tvCoexist = tvApplicationId != tvDefaultApplicationId
+ android {
+     namespace = 'com.fongmi.android.tv'
+ 
++    // Android's themed TextViews open these font files during their first layout.
++    androidResources {
++        noCompress += ['misans_regular.ttf', 'misans_medium.ttf', 'misans_semibold.ttf']
++    }
++
+     compileSdk libs.versions.compileSdk.get().toInteger()
+ 
+     defaultConfig {
+@@ -50,6 +55,10 @@ android {
          buildConfigField "String", "TMDB_API_KEY", buildConfigString(localOrEnv('tmdbApiKey', 'TMDB_API_KEY'))
          buildConfigField "String", "ASSRT_API_TOKEN", buildConfigString(localOrEnv('assrtApiToken', 'ASSRT_API_TOKEN'))
          buildConfigField "String", "TMDB_LOGO_SIZE", buildConfigString(localOrEnv('tmdbLogoSize', 'TMDB_LOGO_SIZE') ?: 'w500')
@@ -13,7 +25,7 @@ index 19f91509e0c4753dbed3ba68e8504053fff624d3..8cb0d6b57e6c11b7c37840ca65497f59
          javaCompileOptions {
              annotationProcessorOptions {
                  arguments = ["room.schemaLocation": "$projectDir/schemas".toString(), "eventBusIndex": "com.fongmi.android.tv.event.EventIndex"]
-@@ -132,8 +136,8 @@ android {
+@@ -132,8 +141,8 @@ android {
              matchingFallbacks = ['debug']
          }
          release {
@@ -24,7 +36,7 @@ index 19f91509e0c4753dbed3ba68e8504053fff624d3..8cb0d6b57e6c11b7c37840ca65497f59
              signingConfig = signingConfigs.release
              proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-rules-media.pro'
          }
-@@ -179,11 +183,32 @@ androidComponents {
+@@ -179,11 +188,32 @@ androidComponents {
      }
  }
  
@@ -58,7 +70,7 @@ index 19f91509e0c4753dbed3ba68e8504053fff624d3..8cb0d6b57e6c11b7c37840ca65497f59
      implementation project(':catvod')
      implementation project(':chaquo')
      implementation project(':quickjs')
-@@ -218,6 +243,7 @@ dependencies {
+@@ -218,6 +248,7 @@ dependencies {
      implementation libs.permissionx
      implementation libs.simple.xml
      implementation libs.textdrawable
@@ -281,7 +293,7 @@ index 624c44f2602b3c77348c62c446100176e4ea807d..5d50f1d39cf6d32c0eb4b02da92de773
              <meta-data
                  android:name="android.app.searchable"
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
-index bba7d139580d24c850b030bb1980b05e414c5079..d94f6568a98cc05277144af93d2e73ffc2325137 100644
+index bba7d139580d24c850b030bb1980b05e414c5079..628aeb6864b1ae2f71154433b7e49a90ccaf2841 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 @@ -33,6 +33,7 @@ import com.fongmi.android.tv.Product;
@@ -316,15 +328,29 @@ index bba7d139580d24c850b030bb1980b05e414c5079..d94f6568a98cc05277144af93d2e73ff
          SplashScreen.installSplashScreen(this);
          super.onCreate(savedInstanceState);
      }
-@@ -179,7 +183,6 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
-         mBinding.progressLayout.showProgress();
+@@ -176,10 +180,10 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+             mPosterHome.setSourceListener(this, this::openLibrary);
+         }
+         mClock = Clock.create(mBinding.clock);
+-        mBinding.progressLayout.showProgress();
++        // The poster home is already browsable while a source configuration loads.
++        if (mPosterHome == null) mBinding.progressLayout.showProgress();
          PermissionUtil.requestNotify(this);
          DLNARendererService.start(this);
 -        Updater.create().start(this);
          setRecyclerView();
          setNavigationView();
          setViewModel();
-@@ -328,6 +331,12 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -189,8 +193,6 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+         initConfig();
+         setTitle();
+         setLogo();
+-        // The discovery wall can be browsed before a playback source has been configured.
+-        if (mPosterHome != null) mBinding.progressLayout.showContent();
+     }
+ 
+     @Override
+@@ -328,6 +330,12 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      }
  
      private void initConfig() {
@@ -337,7 +363,7 @@ index bba7d139580d24c850b030bb1980b05e414c5079..d94f6568a98cc05277144af93d2e73ff
          VodConfig.get().init().load(getCallback());
          LiveConfig.get().init().load();
          WallConfig.get().init();
-@@ -727,6 +736,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -727,6 +735,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
          if (LiveConfig.hasUrl()) items.add(new JetStreamHomeNavView.NavItem(String.valueOf(R.string.home_live), getString(R.string.home_live), R.drawable.ic_home_live));
          items.add(new JetStreamHomeNavView.NavItem(String.valueOf(R.string.home_search), getString(R.string.home_search), R.drawable.ic_home_search));
          items.add(new JetStreamHomeNavView.NavItem(String.valueOf(R.string.home_tab_my), getString(R.string.home_tab_my), R.drawable.ic_home_setting));
@@ -345,7 +371,7 @@ index bba7d139580d24c850b030bb1980b05e414c5079..d94f6568a98cc05277144af93d2e73ff
          mBinding.nav.setItems(items);
          mBinding.nav.setSelectedKey(String.valueOf(R.string.home_tab_home));
      }
-@@ -924,6 +934,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -924,6 +933,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      @Override
      public void onItemClick(Vod item, View poster) {
          if (!isCurrentSourceItem(item)) return;
@@ -353,7 +379,7 @@ index bba7d139580d24c850b030bb1980b05e414c5079..d94f6568a98cc05277144af93d2e73ff
          if (item.isAction()) {
              mActionSourceRequest = mHomeSource.getRequest();
              mViewModel.action(getHome().getKey(), item.getAction());
-@@ -948,6 +959,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -948,6 +958,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      @Override
      public void onItemClick(History item) {
          if (item.getCid() != VodConfig.getCid()) return;
@@ -3642,10 +3668,30 @@ index 37a35b448ffd8700faf0f086812cf7049bd41e9b..bb05bf30d7bbdba79b38fb3e5a1c94da
      }
  
 diff --git a/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java b/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java
-index b4712726f74be1595d26ce14b8dbb4f6215b5166..918169842a4964eb7ee9b6c3d407ad5359da901a 100644
+index b4712726f74be1595d26ce14b8dbb4f6215b5166..17306997f80616c0edf198358b14b239cb5b56dc 100644
 --- a/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java
 +++ b/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java
-@@ -54,6 +54,7 @@ public class WallConfig extends BaseConfig {
+@@ -20,11 +20,19 @@ import com.github.catvod.utils.Path;
+ import java.io.File;
+ import java.io.FileNotFoundException;
+ import java.io.FileOutputStream;
++import java.io.IOException;
++import java.util.concurrent.atomic.AtomicLong;
+ 
+ public class WallConfig extends BaseConfig {
+ 
+     private static final String TAG = WallConfig.class.getSimpleName();
+ 
++    private final AtomicLong snapshotVersion = new AtomicLong();
++
++    public long snapshotVersion() {
++        return snapshotVersion.get();
++    }
++
+     public static WallConfig get() {
+         return Loader.INSTANCE;
+     }
+@@ -54,6 +62,7 @@ public class WallConfig extends BaseConfig {
  
      public void load() {
          if (sync) return;
@@ -3653,7 +3699,7 @@ index b4712726f74be1595d26ce14b8dbb4f6215b5166..918169842a4964eb7ee9b6c3d407ad53
          load(new Callback());
      }
  
-@@ -76,11 +77,25 @@ public class WallConfig extends BaseConfig {
+@@ -76,11 +85,26 @@ public class WallConfig extends BaseConfig {
      @Override
      protected void load(Config config) throws Throwable {
          File file = FileUtil.getWall(0);
@@ -3668,6 +3714,7 @@ index b4712726f74be1595d26ce14b8dbb4f6215b5166..918169842a4964eb7ee9b6c3d407ad53
 +        try {
 +            setSnapshot(source, snapshot);
 +            if (!snapshot.renameTo(FileUtil.getWallCache())) throw new IllegalStateException("Cannot save wallpaper snapshot");
++            snapshotVersion.incrementAndGet();
 +        } finally {
 +            if (snapshot.exists()) snapshot.delete();
 +        }
@@ -3680,23 +3727,39 @@ index b4712726f74be1595d26ce14b8dbb4f6215b5166..918169842a4964eb7ee9b6c3d407ad53
      @Override
      protected boolean isLoaded() {
          return false;
-@@ -99,9 +114,13 @@ public class WallConfig extends BaseConfig {
+@@ -99,11 +123,28 @@ public class WallConfig extends BaseConfig {
      }
  
      private void setSnapshot(File file) throws Throwable {
 -        Bitmap bitmap = Glide.with(App.get()).asBitmap().frame(0).load(file).override(ResUtil.getScreenWidth(), ResUtil.getScreenHeight()).skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE).submit().get();
 -        try (FileOutputStream fos = new FileOutputStream(FileUtil.getWallCache())) {
 -            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
-+        setSnapshot(file, FileUtil.getWallCache());
++        File cache = FileUtil.getWallCache();
++        File temp = File.createTempFile("wallpaper-", ".jpg", cache.getParentFile());
++        try {
++            setSnapshot(file, temp);
++            if (!temp.renameTo(cache)) throw new IOException("Wallpaper cache replacement failed");
++            snapshotVersion.incrementAndGet();
++        } finally {
++            if (temp.exists()) temp.delete();
++        }
 +    }
 +
 +    private void setSnapshot(File file, File target) throws Throwable {
-+        Bitmap bitmap = Glide.with(App.get()).asBitmap().frame(0).load(file).override(Math.min(1280, ResUtil.getScreenWidth()), Math.min(720, ResUtil.getScreenHeight())).skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE).submit().get();
-+        try (FileOutputStream fos = new FileOutputStream(target)) {
-+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)) throw new IllegalStateException("Cannot encode wallpaper");
++        var request = Glide.with(App.get()).asBitmap().frame(0).load(file)
++                .override(Math.min(1280, ResUtil.getScreenWidth()), Math.min(720, ResUtil.getScreenHeight()))
++                .skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE).submit();
++        try {
++            Bitmap bitmap = request.get();
++            try (FileOutputStream fos = new FileOutputStream(target)) {
++                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)) throw new IOException("Wallpaper encoding failed");
++            }
          } finally {
-             bitmap.recycle();
+-            bitmap.recycle();
++            Glide.with(App.get()).clear(request);
          }
+     }
+ 
 diff --git a/app/src/main/java/com/fongmi/android/tv/api/rex/RexTmdbClient.java b/app/src/main/java/com/fongmi/android/tv/api/rex/RexTmdbClient.java
 index d6f577f9647de74c22c1ef336989645ce745426e..412639af6c305b78e88329ff7001a6ae62789636 100644
 --- a/app/src/main/java/com/fongmi/android/tv/api/rex/RexTmdbClient.java
@@ -4100,7 +4163,7 @@ index f4b0097638c61bc18622d5ccf2f5806158520a14..50be06e69b43eaadcc1d4282a9333dff
      }
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
-index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839393abc09 100644
+index 2630565a1e845bdde107a260794ab634740f771f..6ba682cf1f634ded7d48e3260761fe94e911cbfa 100644
 --- a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
 +++ b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
 @@ -10,17 +10,22 @@ import com.fongmi.android.tv.bean.History;
@@ -4159,6 +4222,15 @@ index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839
          if (explicit) host.clearVodPlayId();
          requestedEpisodeMissing = false;
          state.setEpisodeTarget(EpisodeTarget.of(item, state.getMediaSeason()));
+@@ -180,7 +190,7 @@ public class VodPlaybackController {
+         historyPolicy.updateEpisode(state.getHistory(), state.getFlag(), item, explicit);
+         host.renderEpisodeSelection(item);
+         if (host.isFullscreenForPlayback()) host.showEpisodeReady(item);
+-        refresh();
++        refresh(false);
+     }
+ 
+     public void selectQuality(Result result) {
 @@ -202,12 +212,27 @@ public class VodPlaybackController {
          if (items.isEmpty()) return;
          if (!state.hasFlags()) {
@@ -4195,7 +4267,36 @@ index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839
          stopCommunitySkip();
          if (state.getMedia() != null && SourceSelectionSetting.getMode() == SourceSelectionMode.SMART) reliability.recordFailure(state.getMedia());
          host.resetPlaybackForError(msg);
-@@ -396,11 +422,11 @@ public class VodPlaybackController {
+@@ -253,7 +279,7 @@ public class VodPlaybackController {
+     public void replay() {
+         if (requestedEpisodeMissing || !host.getVodPlayId().isEmpty()) return;
+         if (state.getHistory() != null) state.getHistory().setPosition(C.TIME_UNSET);
+-        if (host.isPlayerEmpty()) refresh();
++        if (host.isPlayerEmpty()) refresh(false);
+         else {
+             communitySkipEnabled = Setting.isCommunitySkipEnabled();
+             if (!host.isTimeshiftPlayback()) communitySkip.start(state.getMedia(), state.getHistory(), state.getEpisode());
+@@ -262,8 +288,18 @@ public class VodPlaybackController {
+     }
+ 
+     public void refresh() {
++        refresh(true);
++    }
++
++    private void refresh(boolean preservePosition) {
+         stopCommunitySkip();
+-        saveCurrentHistory();
++        History history = currentHistory();
++        if (preservePosition && history != null && !requestedEpisodeMissing && host.getVodPlayId().isEmpty()
++                && !host.isTimeshiftPlayback() && !host.isPlayerEmpty()) {
++            long position = host.getPlayerPosition();
++            if (position >= 0) history.setPosition(position);
++        }
++        historyPolicy.save(history);
+         host.stopPlaybackForRefresh();
+         if (requestedEpisodeMissing || !host.getVodPlayId().isEmpty()) return;
+         if (!state.hasFlags() || !state.hasEpisode()) return;
+@@ -396,11 +432,11 @@ public class VodPlaybackController {
      }
  
      public void setOpening(long opening) {
@@ -4208,7 +4309,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839
      }
  
      public void setEnding(long ending) {
-@@ -452,17 +478,33 @@ public class VodPlaybackController {
+@@ -452,17 +488,33 @@ public class VodPlaybackController {
          requestedEpisodeMissing = false;
          item.checkPic(host.getVodPic());
          item.checkName(host.getVodName());
@@ -4242,7 +4343,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839
          if (!host.getVodPlayId().isEmpty()) {
              SmartSourceSelector.FlagSelection selection = SmartSourceSelector.selectExplicitEpisode(item,
                      host.getVodPlayId(), state.getHistory().getVodFlag());
-@@ -506,6 +548,9 @@ public class VodPlaybackController {
+@@ -506,6 +558,9 @@ public class VodPlaybackController {
      }
  
      private void requestPlayer(Flag flag, Episode episode) {
@@ -4252,7 +4353,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839
          historyPolicy.updateEpisode(state.getHistory(), flag, episode);
          VodPlayRequest request = VodPlayRequest.create(host.getVodKey(), flag, episode);
          state.setPendingRequest(request);
-@@ -524,12 +569,27 @@ public class VodPlaybackController {
+@@ -524,12 +579,27 @@ public class VodPlaybackController {
                  : EpisodeTarget.of(history.getEpisode(), state.getMediaSeason());
          Episode episode = target == null ? null : SmartSourceSelector.findEpisode(flag, target, state.getMediaSeason());
          if (episode == null && target != null && target.isUnnumbered()) episode = flag.find(history.getVodRemarks(), host.getVodMark().isEmpty());
@@ -4280,7 +4381,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839
      private void mergeFlag(Flag activated, Flag item) {
          Flag target = findFlag(item);
          if (target == null) {
-@@ -564,4 +624,22 @@ public class VodPlaybackController {
+@@ -564,4 +634,22 @@ public class VodPlaybackController {
          int current = state.getFlag().getPosition();
          return EpisodeNavigator.relative(episodes, current, offset);
      }
@@ -4424,10 +4525,262 @@ index 40603a26916ebaa9e3a3ef5add60ee18165dfb24..496b86afedcfcf665f0412e05fb686f3
  
      /**
 diff --git a/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java b/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java
-index 0d12eed636e1b628b78a16eee0d4cea48b98e42f..92ed8e8858d67e475950c2da09d43accd3de8cf1 100644
+index 0d12eed636e1b628b78a16eee0d4cea48b98e42f..937cae916c1aefbafc2fb4150e00eadfd32a7837 100644
 --- a/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java
 +++ b/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java
-@@ -1038,6 +1038,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+@@ -116,6 +116,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     private long bufferedPositionMs;
+     private long pendingStartPositionMs;
+     private long pendingSeekAfterLoadMs;
++    private long pendingResumeSeekMs = C.TIME_UNSET;
++    private boolean verifyPlaylistStart;
++    private @Nullable String suspendedVideoTrack;
+     private long audioOffsetMs;
+     private long textOffsetMs;
+     private float volume;
+@@ -420,12 +423,25 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         long targetMs = positionMs == C.TIME_UNSET ? 0 : Math.max(0, positionMs);
+         if (durationMs > 0) targetMs = Math.min(targetMs, durationMs);
+         this.positionMs = targetMs;
+-        if (outputReloadPending) {
++        verifyPlaylistStart = false;
++        if (playbackState == Player.STATE_ENDED && mediaItem != null && mediaItem.localConfiguration != null) {
++            // At EOF libmpv has closed the file. Reopen it to make replay seekable.
++            beginVideoOutputPlayback();
++            loading = true;
++            playbackState = Player.STATE_BUFFERING;
++            renderedFirstFrame = false;
++            newlyRenderedFirstFrame = false;
++            loadUrl(mediaItem.localConfiguration.uri.toString(), targetMs);
++            return Futures.immediateVoidFuture();
++        }
++        if (!fileLoaded || outputReloadPending) {
++            pendingResumeSeekMs = C.TIME_UNSET;
++            if (!TextUtils.isEmpty(pendingUrl)) pendingStartPositionMs = targetMs;
+             pendingSeekAfterLoadMs = targetMs;
+             return Futures.immediateVoidFuture();
+         }
++        if (pendingResumeSeekMs != C.TIME_UNSET) pendingResumeSeekMs = targetMs;
+         command("seek", seconds(targetMs), "absolute+exact");
+-        if (playbackState == Player.STATE_ENDED) playbackState = Player.STATE_READY;
+         return Futures.immediateVoidFuture();
+     }
+ 
+@@ -438,7 +454,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     public void eventProperty(String property, long value) {
+         runForPlayback(() -> {
+             if (outputReloadPending) return;
+-            if ("time-pos".equals(property)) positionMs = Math.max(0, value * 1000L);
++            if ("time-pos".equals(property)) acceptPosition();
+             invalidateState();
+         });
+     }
+@@ -448,11 +464,14 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         runForPlayback(() -> {
+             if (outputReloadPending) return;
+             switch (property) {
+-                case "pause" -> playWhenReady = !value;
+-                case "paused-for-cache" -> {
+-                    loading = value;
+-                    if (value) playbackState = Player.STATE_BUFFERING;
+-                    else if (mediaItem != null && playbackState == Player.STATE_BUFFERING) playbackState = Player.STATE_READY;
++                case "pause" -> {
++                    if (canReadPosition()) {
++                        Boolean paused = MPVLib.INSTANCE.getPropertyBoolean("pause");
++                        if (paused != null) playWhenReady = !paused;
++                    }
++                }
++                case "paused-for-cache", "seeking" -> {
++                    if (fileLoaded) updateBufferingState();
+                 }
+             }
+             invalidateState();
+@@ -463,7 +482,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     public void eventProperty(String property, String value) {
+         runForPlayback(() -> {
+             if (outputReloadPending) return;
+-            if ("speed".equals(property)) playbackParameters = new PlaybackParameters(parseFloat(value, playbackParameters.speed));
++            if ("speed".equals(property)) readPlaybackSpeed();
+             invalidateState();
+         });
+     }
+@@ -473,9 +492,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         runForPlayback(() -> {
+             if (outputReloadPending) return;
+             switch (property) {
+-                case "time-pos/full" -> positionMs = secondsToMs(value, positionMs);
++                case "time-pos/full" -> acceptPosition();
+                 case "duration/full", "duration" -> durationMs = secondsToMs(value, C.TIME_UNSET);
+-                case "speed" -> playbackParameters = new PlaybackParameters((float) value);
++                case "speed" -> readPlaybackSpeed();
+                 case "audio-delay" -> audioOffsetMs = secondsToMs(value, 0);
+                 case "sub-delay" -> textOffsetMs = secondsToMs(value, 0);
+             }
+@@ -656,6 +675,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+                 .add(Player.COMMAND_STOP)
+                 .add(Player.COMMAND_RELEASE)
+                 .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
++                .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
+                 .add(Player.COMMAND_SEEK_BACK)
+                 .add(Player.COMMAND_SEEK_FORWARD)
+                 .add(Player.COMMAND_SET_SPEED_AND_PITCH)
+@@ -690,6 +710,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     }
+ 
+     private void startInternal(PlaySpec spec, long startPositionMs, int decode) {
++        resetSuspendedVideoTrack();
+         beginVideoOutputPlayback();
+         this.spec = spec;
+         this.decode = decode;
+@@ -725,6 +746,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+ 
+     private void startMediaItem(MediaItem item, long startPositionMs) {
+         if (item.localConfiguration == null) return;
++        resetSuspendedVideoTrack();
+         beginVideoOutputPlayback();
+         this.spec = null;
+         this.mediaItem = item;
+@@ -797,8 +819,12 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         restoreSeekPreroll();
+         applySeekPreroll(false);
+         applySubtitleStyle();
++        restoreSuspendedVideoTrack();
+         pendingSeekAfterLoadMs = startPositionMs > 0 && MpvLoadFile.deferInitialSeek(url)
+                 ? startPositionMs : C.TIME_UNSET;
++        verifyPlaylistStart = startPositionMs > 0 && MpvLoadFile.networkPlaylist(url);
++        pendingResumeSeekMs = verifyPlaylistStart ? startPositionMs : C.TIME_UNSET;
++        awaitingOutputStart = true;
+         command(MpvLoadFile.command(url, startPositionMs));
+         command("set", "pause", playWhenReady ? "no" : "yes");
+     }
+@@ -806,6 +832,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     private void handleEvent(int eventId, @Nullable MPVNode data) {
+         // Queued events may land after release, racing the async native destroy thread.
+         if (closed) return;
++        if (awaitingOutputStart && eventId != MpvEvent.MPV_EVENT_START_FILE) return;
+         switch (eventId) {
+             case MpvEvent.MPV_EVENT_START_FILE -> {
+                 awaitingOutputStart = false;
+@@ -817,7 +844,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+             }
+             case MpvEvent.MPV_EVENT_FILE_LOADED -> {
+                 if (recoverVideoOutputIfNeeded()) return;
+-                restoreOutputReloadState();
++                restorePlaybackControls();
+                 fileLoaded = true;
+                 loading = false;
+                 playbackState = Player.STATE_READY;
+@@ -830,6 +857,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+                 if (applyDolbyPolicy()) return;
+                 addInitialSubtitles();
+                 applyAudioEffects();
++                updateBufferingState();
+                 invalidateState();
+             }
+             case MpvEvent.MPV_EVENT_AUDIO_RECONFIG -> {
+@@ -846,13 +874,22 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+                 invalidateState();
+             }
+             case MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
++                if (!fileLoaded) return;
+                 if (recoverVideoOutputIfNeeded()) return;
+-                restoreOutputReloadState();
+-                fileLoaded = true;
+-                loading = false;
+-                if (mediaItem != null) playbackState = Player.STATE_READY;
++                if (outputReloadPending) restorePlaybackControls();
++                if (verifyPlaylistStart) {
++                    verifyPlaylistStart = false;
++                    // A playlist may ignore mpv's per-file start. Retry once with the existing
++                    // exact seek after native playback has actually restarted at the wrong time.
++                    if (!finishResumeSeek()) {
++                        pendingSeekAfterLoadMs = pendingResumeSeekMs;
++                        seekAfterLoadIfNeeded();
++                        return;
++                    }
++                } else if (!finishResumeSeek()) return;
+                 seekAfterLoadIfNeeded();
+                 readRuntimeState();
++                updateBufferingState();
+                 invalidateState();
+             }
+             case MpvEvent.MPV_EVENT_END_FILE -> {
+@@ -925,12 +962,46 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     }
+ 
+     private void seekAfterLoadIfNeeded() {
+-        if (pendingSeekAfterLoadMs == C.TIME_UNSET) return;
++        if (!fileLoaded || pendingSeekAfterLoadMs == C.TIME_UNSET) return;
+         long seekMs = Math.max(0, pendingSeekAfterLoadMs);
+         pendingSeekAfterLoadMs = C.TIME_UNSET;
++        pendingResumeSeekMs = seekMs;
+         positionMs = seekMs;
++        loading = true;
++        playbackState = Player.STATE_BUFFERING;
+         MpvLogCollector.log("MpvPlayer", "加载后定位: " + seekMs + "ms");
+-        command("seek", seconds(seekMs), "absolute+exact");
++        if (!command("seek", seconds(seekMs), "absolute+exact")) pendingResumeSeekMs = C.TIME_UNSET;
++    }
++
++    private boolean finishResumeSeek() {
++        if (pendingResumeSeekMs == C.TIME_UNSET) return true;
++        Double actual = MPVLib.INSTANCE.getPropertyDouble("time-pos");
++        if (actual == null || !Double.isFinite(actual) || propBoolean("seeking")
++                || actual * 1000 < pendingResumeSeekMs - 1000
++                || !playWhenReady && actual * 1000 > pendingResumeSeekMs + 1000) return false;
++        pendingResumeSeekMs = C.TIME_UNSET;
++        return true;
++    }
++
++    private void acceptPosition() {
++        if (pendingResumeSeekMs != C.TIME_UNSET && fileLoaded && !awaitingOutputStart && finishResumeSeek()) {
++            updateBufferingState();
++        }
++        // Property notifications can be queued before a reload or seek completes.
++        // Read the current native clock rather than publishing their stale payload.
++        readPosition();
++    }
++
++    private void updateBufferingState() {
++        if (!fileLoaded || playerError != null || mediaItem == null) return;
++        loading = pendingSeekAfterLoadMs != C.TIME_UNSET || pendingResumeSeekMs != C.TIME_UNSET
++                || propBoolean("paused-for-cache") || propBoolean("seeking");
++        playbackState = loading ? Player.STATE_BUFFERING : Player.STATE_READY;
++    }
++
++    private boolean canReadPosition() {
++        return fileLoaded && !awaitingOutputStart && pendingSeekAfterLoadMs == C.TIME_UNSET
++                && pendingResumeSeekMs == C.TIME_UNSET;
+     }
+ 
+     private void applySeekPreroll(boolean demuxerKnown) {
+@@ -956,15 +1027,23 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         readDuration();
+         readVideoSize();
+         readTracks();
+-        Double speed = MPVLib.INSTANCE.getPropertyDouble("speed");
+-        if (speed != null) playbackParameters = new PlaybackParameters(speed.floatValue());
++        if (!canReadPosition()) return;
++        readPlaybackSpeed();
+         Double audioDelay = MPVLib.INSTANCE.getPropertyDouble("audio-delay");
+         if (audioDelay != null) audioOffsetMs = secondsToMs(audioDelay, 0);
+         Double subDelay = MPVLib.INSTANCE.getPropertyDouble("sub-delay");
+         if (subDelay != null) textOffsetMs = secondsToMs(subDelay, 0);
+     }
+ 
++    private void readPlaybackSpeed() {
++        // Keep app controls authoritative while loadfile and its resume seek reset native state.
++        if (!canReadPosition()) return;
++        Double speed = MPVLib.INSTANCE.getPropertyDouble("speed");
++        if (speed != null) playbackParameters = new PlaybackParameters(speed.floatValue());
++    }
++
+     private void readPosition() {
++        if (!canReadPosition()) return;
+         Double value = MPVLib.INSTANCE.getPropertyDouble("time-pos/full");
+         if (value == null) value = MPVLib.INSTANCE.getPropertyDouble("time-pos");
+         if (value != null) positionMs = secondsToMs(value, positionMs);
+@@ -1038,6 +1117,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
          if (videoSize.width <= 0 || videoSize.height <= 0) return;
          renderedFirstFrame = true;
          newlyRenderedFirstFrame = true;
@@ -4437,6 +4790,102 @@ index 0d12eed636e1b628b78a16eee0d4cea48b98e42f..92ed8e8858d67e475950c2da09d43acc
          MpvLogCollector.log("MpvPlayer", "通知首帧已渲染");
          invalidateState();
      }
+@@ -1236,6 +1318,7 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+     private void observeProperties() {
+         MPVLib.INSTANCE.observeProperty("time-pos", MpvFormat.MPV_FORMAT_INT64);
+         MPVLib.INSTANCE.observeProperty("time-pos/full", MpvFormat.MPV_FORMAT_DOUBLE);
++        MPVLib.INSTANCE.observeProperty("seeking", MpvFormat.MPV_FORMAT_FLAG);
+         MPVLib.INSTANCE.observeProperty("duration/full", MpvFormat.MPV_FORMAT_DOUBLE);
+         MPVLib.INSTANCE.observeProperty("duration", MpvFormat.MPV_FORMAT_DOUBLE);
+         MPVLib.INSTANCE.observeProperty("pause", MpvFormat.MPV_FORMAT_FLAG);
+@@ -1295,6 +1378,8 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+ 
+     private void beginVideoOutputPlayback() {
+         videoOutputRecovery.beginPlayback();
++        verifyPlaylistStart = false;
++        pendingResumeSeekMs = C.TIME_UNSET;
+         outputReloadPending = false;
+         awaitingOutputStart = false;
+         recoveryHasVideo = false;
+@@ -1355,9 +1440,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         return true;
+     }
+ 
+-    private void restoreOutputReloadState() {
+-        if (!outputReloadPending) return;
+-        // Ignore native reset notifications until the reloaded file can receive our current controls.
++    private void restorePlaybackControls() {
++        // Loadfile can reset native controls after PlayerManager restores a paused session.
++        // Reapply the latest app values once the file can receive them.
+         MPVLib.INSTANCE.setPropertyString("pause", playWhenReady ? "no" : "yes");
+         MPVLib.INSTANCE.setPropertyString("speed", Float.toString(playbackParameters.speed));
+         MPVLib.INSTANCE.setPropertyString("volume", Float.toString(volume * 100f));
+@@ -1588,6 +1673,14 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         MPVLib.INSTANCE.setOptionString("force-window", "yes");
+         updateSurfaceSize(width, height);
+         if (TextUtils.isEmpty(pendingUrl)) MPVLib.INSTANCE.setPropertyString("vo", activeVideoOutputDriver());
++        if (suspendedVideoTrack != null && fileLoaded) readPosition();
++        boolean videoRestored = restoreSuspendedVideoTrack();
++        if (videoRestored && fileLoaded && TextUtils.isEmpty(pendingUrl)) {
++            // Refill the new decoder at the current timestamp, including for HTTP
++            // demuxers which discarded video packets while the track was disabled.
++            pendingSeekAfterLoadMs = Math.max(0, positionMs);
++            seekAfterLoadIfNeeded();
++        }
+         markRenderedFirstFrame();
+         loadPendingUrl();
+     }
+@@ -1596,6 +1689,12 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         if (attachedSurface == null) return;
+         MpvLogCollector.log("MpvPlayer", "=== 分离 Surface ===");
+         try {
++            // Disable video while its window is still valid so the decoder creates
++            // a fresh output for the replacement Surface, including a paused frame.
++            if (suspendedVideoTrack == null && mediaItem != null) {
++                suspendedVideoTrack = propString("vid", "auto");
++                MPVLib.INSTANCE.setPropertyString("vid", "no");
++            }
+             MPVLib.INSTANCE.setPropertyString("vo", "null");
+             MPVLib.INSTANCE.setOptionString("force-window", "no");
+             MPVLib.INSTANCE.detachSurface();
+@@ -1609,6 +1708,22 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         ownsSurface = false;
+     }
+ 
++    private boolean restoreSuspendedVideoTrack() {
++        if (suspendedVideoTrack == null) return false;
++        boolean enabled = !"no".equals(suspendedVideoTrack);
++        MPVLib.INSTANCE.setPropertyString("vid", suspendedVideoTrack);
++        suspendedVideoTrack = null;
++        return enabled;
++    }
++
++    private void resetSuspendedVideoTrack() {
++        if (suspendedVideoTrack == null) return;
++        // A native track ID belongs to the previous file. New files use the current
++        // selection policy rather than inheriting an unavailable numeric video ID.
++        suspendedVideoTrack = trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) ? "no" : "auto";
++        restoreSuspendedVideoTrack();
++    }
++
+     private void updateSurfaceSize(int width, int height) {
+         if ((width <= 0 || height <= 0) && surfaceSize.getWidth() > 0 && surfaceSize.getHeight() > 0) {
+             width = surfaceSize.getWidth();
+@@ -1745,14 +1860,6 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+         return String.format(Locale.US, "%.3f", milliseconds / 1000.0);
+     }
+ 
+-    private static float parseFloat(String value, float fallback) {
+-        try {
+-            return Float.parseFloat(value);
+-        } catch (Exception e) {
+-            return fallback;
+-        }
+-    }
+-
+     private void runForPlayback(Runnable runnable) {
+         long observedGeneration = videoOutputRecovery.generation();
+         runOnApplicationThread(() -> {
 diff --git a/app/src/main/java/com/fongmi/android/tv/source/EpisodeLabelParser.java b/app/src/main/java/com/fongmi/android/tv/source/EpisodeLabelParser.java
 index 5a52af69ab218891bca4bea5ed59201ffcc0ac6d..034b1854745fcb79487db2ddb03004c281f8dedd 100644
 --- a/app/src/main/java/com/fongmi/android/tv/source/EpisodeLabelParser.java
@@ -6473,3 +6922,963 @@ index 25c76320b668c2b1f78a5d1d8184eb7d666b087b..3511e3411fd0673934e8507eaa3668f3
  
      public static List<Proxy> arrayFrom(JsonElement element) {
          try {
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/PosterSourcesController.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/PosterSourcesController.java
+index 593b7ac750271aa19e5a7b4a643e43ea2979826f..4ce337e354d313a45691c6c00c2a9b6794e18bc7 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/PosterSourcesController.java
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/PosterSourcesController.java
+@@ -116,7 +116,8 @@ final class PosterSourcesController {
+         List<String> aliases = originalTitle.isEmpty() || originalTitle.equals(title) ? List.of() : List.of(originalTitle);
+         // A series premiere year is not the release year of every later season.
+         SearchRelevance.Query query = new SearchRelevance.Query(title, aliases, movie ? year : "", selectedSeason == 0 ? null : selectedSeason);
+-        results = new PosterSourceResults(query, VodConfig.get().getHome().getKey(), sites.stream().map(Site::getKey).toList(), movie ? "movie" : "tv", priorities);
++        String expectedType = movie ? "movie" : "tv";
++        results = new PosterSourceResults(query, VodConfig.get().getHome().getKey(), sites.stream().map(Site::getKey).toList(), expectedType, priorities);
+         adapter.update(List.of());
+         if (sites.isEmpty()) {
+             running = false;
+@@ -129,9 +130,11 @@ final class PosterSourcesController {
+         if (BrowseExperienceSettings.isSmartSourceEnabled()) queries.addAll(aliases);
+         running = true;
+         binding.status.setText(activity.getString(R.string.poster_sources_progress, 0, 0, sites.size() * queries.size()));
+-        search.start(sites, queries, priorities, new DiscoverSourceSearch.Listener() {
+-            @Override public void onResult(Result result, int returned, int total) {
+-                if (result != null) results.add(result.getList());
++        search.start(sites, queries, priorities,
++                result -> PosterSourceResults.prepare(result.getList(), query, expectedType),
++                new DiscoverSourceSearch.ResultListener<>() {
++            @Override public void onResult(List<PosterSourceResults.PreparedItem> prepared, int returned, int total) {
++                if (prepared != null && !prepared.isEmpty()) results.addPrepared(prepared);
+                 render();
+                 binding.status.setText(activity.getString(R.string.poster_sources_progress, adapter.getItemCount(), returned, total));
+             }
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamNativeTheme.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamNativeTheme.kt
+index 0892c1cb3e3bebdaefc00dd83b8109f4801779ee..8d720c7fec8ff7cd920814533eef03c09b006e60 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamNativeTheme.kt
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamNativeTheme.kt
+@@ -17,10 +17,12 @@ import java.util.WeakHashMap
+ object JetStreamNativeTheme {
+     private val attachedViews = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+     private var started = false
++    private var generation = 0L
+ 
+     @Subscribe(threadMode = ThreadMode.MAIN)
+     fun onThemeEvent(event: RefreshEvent) {
+         if (event.type != RefreshEvent.Type.THEME) return
++        generation++
+         // Dialog windows are outside the Activity content tree.
+         attachedViews.toList().forEach { view -> bindings(view)?.forEach { it() } }
+     }
+@@ -45,13 +47,15 @@ object JetStreamNativeTheme {
+         val updates = bindings(view) ?: mutableListOf<() -> Unit>().also {
+             view.setTag(R.id.jetstream_theme_bindings, it)
+             view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++                private var lastGeneration = generation
++
+                 override fun onViewAttachedToWindow(view: View) {
+                     attachedViews.add(view)
+-                    // RecyclerView may reattach a cached holder after the theme event.
+-                    bindings(view)?.forEach { update -> update() }
++                    if (lastGeneration != generation) bindings(view)?.forEach { it() }
+                 }
+ 
+                 override fun onViewDetachedFromWindow(view: View) {
++                    lastGeneration = generation
+                     attachedViews.remove(view)
+                 }
+             })
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamPageSurfaces.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamPageSurfaces.kt
+index 87dae75f936a4eb64fe122645bfbdbcbc9774bd8..084221b0f8bdda59442bf7efa9d4b5146bcb6bba 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamPageSurfaces.kt
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamPageSurfaces.kt
+@@ -589,10 +589,9 @@ class JetStreamDiscoverShelfImageView @JvmOverloads constructor(
+     context: Context,
+     attrs: AttributeSet? = null,
+     defStyleAttr: Int = 0
+-) : ShapeableImageView(context, attrs, defStyleAttr) {
++) : AppCompatImageView(context, attrs, defStyleAttr) {
+ 
+     init {
+-        shapeAppearanceModel = shapeAppearanceModel.toBuilder().setAllCornerSizes(jetStreamDp(10)).build()
+         background = jetStreamImagePlaceholderDrawable(cornerRadiusDp = 10)
+         scaleType = ScaleType.CENTER_CROP
+         clipToOutline = true
+@@ -631,10 +630,9 @@ open class JetStreamPosterImageView @JvmOverloads constructor(
+     context: Context,
+     attrs: AttributeSet? = null,
+     defStyleAttr: Int = 0
+-) : ShapeableImageView(context, attrs, defStyleAttr) {
++) : AppCompatImageView(context, attrs, defStyleAttr) {
+ 
+     init {
+-        shapeAppearanceModel = shapeAppearanceModel.toBuilder().setAllCornerSizes(jetStreamDp(POSTER_CORNER_RADIUS_DP)).build()
+         background = jetStreamImagePlaceholderDrawable(cornerRadiusDp = POSTER_CORNER_RADIUS_DP)
+         scaleType = ScaleType.CENTER_CROP
+         clipToOutline = true
+@@ -645,10 +643,9 @@ class JetStreamPosterOverlayImageView @JvmOverloads constructor(
+     context: Context,
+     attrs: AttributeSet? = null,
+     defStyleAttr: Int = 0
+-) : ShapeableImageView(context, attrs, defStyleAttr) {
++) : AppCompatImageView(context, attrs, defStyleAttr) {
+ 
+     init {
+-        shapeAppearanceModel = shapeAppearanceModel.toBuilder().setAllCornerSizes(jetStreamDp(POSTER_CORNER_RADIUS_DP)).build()
+         background = jetStreamImagePlaceholderDrawable(cornerRadiusDp = POSTER_CORNER_RADIUS_DP, colorRes = R.color.jetstream_overlay_surface)
+         scaleType = ScaleType.CENTER
+         clipToOutline = true
+@@ -1374,14 +1371,12 @@ private fun MaterialTextView.applyJetStreamLabelText(
+     defaultTextStyle: Int? = null
+ ) {
+     val typedArray = context.obtainStyledAttributes(attrs, intArrayOf(android.R.attr.textColor, android.R.attr.textSize, android.R.attr.textAppearance, android.R.attr.textStyle), defStyleAttr, 0)
+-    val hasTextColor = typedArray.hasValue(0)
+     val hasTextSize = typedArray.hasValue(1)
+     val hasTextAppearance = typedArray.hasValue(2)
+     val hasTextStyle = typedArray.hasValue(3)
+     bindJetStreamTextColor(typedArray, defaultTextColorRes)
+     typedArray.recycle()
+ 
+-    if (!hasTextColor) setTextColor(jetStreamColorStateList(defaultTextColorRes))
+     if (!hasTextSize && !hasTextAppearance) setTextSize(TypedValue.COMPLEX_UNIT_SP, defaultTextSizeSp)
+     if (defaultTextStyle != null && !hasTextStyle) setTypeface(typeface, defaultTextStyle)
+     includeFontPadding = false
+@@ -1522,49 +1517,23 @@ private fun View.hasNoPadding(): Boolean {
+ 
+ private fun View.jetStreamMediaItemBackground(): StateListDrawable {
+     return StateListDrawable().withJetStreamFocusMotion().apply {
+-        addState(intArrayOf(android.R.attr.state_focused), jetStreamMediaItemDrawable(R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
+-        addState(intArrayOf(android.R.attr.state_pressed), jetStreamMediaItemDrawable(R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
+-        addState(intArrayOf(android.R.attr.state_selected), jetStreamMediaItemDrawable(R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
+-        addState(intArrayOf(android.R.attr.state_checked), jetStreamMediaItemDrawable(R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
+-        addState(intArrayOf(android.R.attr.state_activated), jetStreamMediaItemDrawable(R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
+-        addState(intArrayOf(), jetStreamMediaItemDrawable(R.color.jetstream_surface_container, R.color.jetstream_outline_variant, 0))
+-    }
+-}
+-
+-private fun View.jetStreamMediaItemDrawable(colorRes: Int, strokeColorRes: Int, strokeWidthDp: Int): GradientDrawable {
+-    return GradientDrawable().apply {
+-        cornerRadius = jetStreamDp(18)
+-        setColor(jetStreamColor(colorRes))
+-        setStroke(jetStreamDpInt(strokeWidthDp), jetStreamColor(strokeColorRes))
+-    }.also { drawable ->
+-        bindJetStreamTheme {
+-            drawable.setColor(jetStreamColor(colorRes))
+-            drawable.setStroke(jetStreamDpInt(strokeWidthDp), jetStreamColor(strokeColorRes))
+-        }
++        addState(intArrayOf(android.R.attr.state_focused), jetStreamChipDrawable(18, R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
++        addState(intArrayOf(android.R.attr.state_pressed), jetStreamChipDrawable(18, R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
++        addState(intArrayOf(android.R.attr.state_selected), jetStreamChipDrawable(18, R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
++        addState(intArrayOf(android.R.attr.state_checked), jetStreamChipDrawable(18, R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
++        addState(intArrayOf(android.R.attr.state_activated), jetStreamChipDrawable(18, R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
++        addState(intArrayOf(), jetStreamChipDrawable(18, R.color.jetstream_surface_container, R.color.jetstream_outline_variant, 0))
+     }
+ }
+ 
+ private fun View.jetStreamRoundItemBackground(): StateListDrawable {
+     return StateListDrawable().withJetStreamFocusMotion().apply {
+-        addState(intArrayOf(android.R.attr.state_focused), jetStreamRoundItemDrawable(R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
+-        addState(intArrayOf(android.R.attr.state_pressed), jetStreamRoundItemDrawable(R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
+-        addState(intArrayOf(android.R.attr.state_selected), jetStreamRoundItemDrawable(R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
+-        addState(intArrayOf(android.R.attr.state_checked), jetStreamRoundItemDrawable(R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
+-        addState(intArrayOf(android.R.attr.state_activated), jetStreamRoundItemDrawable(R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
+-        addState(intArrayOf(), jetStreamRoundItemDrawable(R.color.jetstream_surface_container, R.color.jetstream_outline_variant, 0))
+-    }
+-}
+-
+-private fun View.jetStreamRoundItemDrawable(colorRes: Int, strokeColorRes: Int, strokeWidthDp: Int): GradientDrawable {
+-    return GradientDrawable().apply {
+-        cornerRadius = jetStreamDp(12)
+-        setColor(jetStreamColor(colorRes))
+-        setStroke(jetStreamDpInt(strokeWidthDp), jetStreamColor(strokeColorRes))
+-    }.also { drawable ->
+-        bindJetStreamTheme {
+-            drawable.setColor(jetStreamColor(colorRes))
+-            drawable.setStroke(jetStreamDpInt(strokeWidthDp), jetStreamColor(strokeColorRes))
+-        }
++        addState(intArrayOf(android.R.attr.state_focused), jetStreamChipDrawable(12, R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
++        addState(intArrayOf(android.R.attr.state_pressed), jetStreamChipDrawable(12, R.color.jetstream_primary_container, R.color.jetstream_primary, 2))
++        addState(intArrayOf(android.R.attr.state_selected), jetStreamChipDrawable(12, R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
++        addState(intArrayOf(android.R.attr.state_checked), jetStreamChipDrawable(12, R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
++        addState(intArrayOf(android.R.attr.state_activated), jetStreamChipDrawable(12, R.color.jetstream_secondary_container, R.color.jetstream_secondary, 1))
++        addState(intArrayOf(), jetStreamChipDrawable(12, R.color.jetstream_surface_container, R.color.jetstream_outline_variant, 0))
+     }
+ }
+ 
+@@ -1582,8 +1551,6 @@ private fun View.jetStreamChipBackground(cornerRadiusDp: Int): StateListDrawable
+ private fun View.jetStreamChipDrawable(cornerRadiusDp: Int, colorRes: Int, strokeColorRes: Int, strokeWidthDp: Int): GradientDrawable {
+     return GradientDrawable().apply {
+         cornerRadius = jetStreamDp(cornerRadiusDp)
+-        setColor(jetStreamColor(colorRes))
+-        setStroke(jetStreamDpInt(strokeWidthDp), jetStreamColor(strokeColorRes))
+     }.also { drawable ->
+         bindJetStreamTheme {
+             drawable.setColor(jetStreamColor(colorRes))
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java b/app/src/leanback/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java
+index 085f29a6ea7a172b8b3e940e74d5b85fde3e38d7..6c42c37517e52ac4d37c35522cc6563d569ad2cb 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java
+@@ -22,7 +22,7 @@ public class VodRectHolder extends BaseVodHolder {
+         this.listener = listener;
+         binding.getRoot().setOnFocusChangeListener((view, focused) -> {
+             JetStreamAnimator.animateFocus(view, focused, JetStreamAnimator.FOCUS_SCALE_CARD, 0);
+-            binding.metadata.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
++            binding.metadata.show(focused);
+         });
+     }
+ 
+@@ -35,12 +35,7 @@ public class VodRectHolder extends BaseVodHolder {
+ 
+     @Override
+     public void initView(Vod item) {
+-        binding.metadata.setVisibility(binding.getRoot().hasFocus() ? View.VISIBLE : View.INVISIBLE);
+         binding.name.setText(item.getName());
+-        binding.year.setText(item.getYear());
+-        binding.site.setText(item.getSiteName());
+-        binding.site.setVisibility(item.getSiteName().isEmpty() ? View.GONE : item.getSiteVisible());
+-        binding.year.setVisibility(item.getYearVisible());
+         binding.name.setVisibility(item.getNameVisible());
+         updateSourceSummary(item);
+         binding.getRoot().setOnClickListener(v -> listener.onItemClick(item, binding.image));
+@@ -50,13 +45,8 @@ public class VodRectHolder extends BaseVodHolder {
+ 
+     @Override
+     public void updateSourceSummary(Vod item) {
+-        binding.remark.setText(item.getSourceSummary());
+-        binding.remark.setVisibility(item.getRemarkVisible());
+-        boolean year = binding.year.getVisibility() == View.VISIBLE;
+-        boolean remark = binding.remark.getVisibility() == View.VISIBLE;
+-        boolean site = binding.site.getVisibility() == View.VISIBLE;
+-        binding.yearSeparator.setVisibility(year && (remark || site) ? View.VISIBLE : View.GONE);
+-        binding.sourceSeparator.setVisibility(site && remark ? View.VISIBLE : View.GONE);
++        binding.metadata.bind(item.getYearVisible() == View.VISIBLE ? item.getYear() : "",
++                item.getRemarkVisible() == View.VISIBLE ? item.getSourceSummary() : "", item.getSiteName());
+     }
+ 
+     @Override
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/PosterKeepPresenter.java b/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/PosterKeepPresenter.java
+index ac89524ff19758e1277af40ecbc9ec903d845ca4..5f4976657048f2604048c01c0a7fb27c96ae8794 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/PosterKeepPresenter.java
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/PosterKeepPresenter.java
+@@ -1,6 +1,5 @@
+ package com.fongmi.android.tv.ui.presenter;
+ 
+-import android.text.TextUtils;
+ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.ViewGroup;
+@@ -35,12 +34,10 @@ public final class PosterKeepPresenter extends Presenter {
+         binding.getRoot().getLayoutParams().width = ResUtil.dp2px(132);
+         binding.poster.getLayoutParams().height = ResUtil.dp2px(176);
+         binding.image.getLayoutParams().height = ResUtil.dp2px(176);
+-        binding.year.setVisibility(View.GONE);
+-        binding.remark.setVisibility(View.GONE);
+         TouchFocus.bind(binding.getRoot());
+         binding.getRoot().setOnFocusChangeListener((view, focused) -> {
+             JetStreamAnimator.animateFocus(view, focused, JetStreamAnimator.FOCUS_SCALE_CARD, 0);
+-            binding.metadata.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
++            binding.metadata.show(focused);
+         });
+         return new Holder(binding);
+     }
+@@ -50,9 +47,7 @@ public final class PosterKeepPresenter extends Presenter {
+         AdapterVodRectBinding binding = ((Holder) viewHolder).binding;
+         Keep item = (Keep) object;
+         binding.name.setText(item.getVodName());
+-        binding.site.setText(item.getSiteName());
+-        binding.site.setVisibility(TextUtils.isEmpty(item.getSiteName()) ? View.GONE : View.VISIBLE);
+-        binding.metadata.setVisibility(binding.getRoot().hasFocus() ? View.VISIBLE : View.INVISIBLE);
++        binding.metadata.bind("", "", item.getSiteName());
+         binding.getRoot().setOnClickListener(view -> listener.onKeepClick(item, binding.image));
+         binding.getRoot().setOnLongClickListener(view -> {
+             listener.onKeepClick(item, binding.image);
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt
+index 967b3d9eef096742d8dc5b3d026fa94fefe7d647..366e9c31837c11146d75594deced625729fc5dab 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt
+@@ -182,12 +182,19 @@ object JetStreamPalette {
+     @JvmStatic
+     fun current(): JetStreamAccentPalette {
+         val value = Setting.getThemeColor()
++        return accent(value, wallpaperSeed(value), RexTheme.isLight)
++    }
++
++    private fun wallpaperSeed(value: Int): Int =
++        if (value == Setting.THEME_FOLLOW_WALLPAPER) Setting.getWallColor().takeIf { it != 0 } ?: STAR_BLUE_SEED else 0
++
++    private fun accent(value: Int, seed: Int, light: Boolean): JetStreamAccentPalette {
+         val palette = when (value) {
+             Setting.THEME_DEFAULT -> defaultPalette
+-            Setting.THEME_FOLLOW_WALLPAPER -> wallpaperPalette()
++            Setting.THEME_FOLLOW_WALLPAPER -> fromSeed(value, R.string.theme_follow_wallpaper, seed)
+             else -> fixedPresets.firstOrNull { it.value == value } ?: fromSeed(value, R.string.setting_custom, value)
+         }
+-        return if (RexTheme.isLight) lightAccent(palette) else palette
++        return if (light) lightAccent(palette) else palette
+     }
+ 
+     private fun lightAccent(palette: JetStreamAccentPalette): JetStreamAccentPalette {
+@@ -217,19 +224,25 @@ object JetStreamPalette {
+         return current().labelRes
+     }
+ 
++    private data class Presentation(val theme: Int, val seed: Int, val light: Boolean, val palette: JetStreamAccentPalette)
++    @Volatile private var lastPresentation: Presentation? = null
++
+     // Focus is deliberately neutral across presets. The chosen theme remains an
+     // accent for supplementary information, never a tint over the artwork.
+     private fun presentationPalette(): JetStreamAccentPalette {
+-        val accent = current()
+-        if (RexTheme.isLight) return accent.copy(
++        val theme = Setting.getThemeColor()
++        val seed = wallpaperSeed(theme)
++        val light = RexTheme.isLight
++        lastPresentation?.let { if (it.theme == theme && it.seed == seed && it.light == light) return it.palette }
++        val accent = accent(theme, seed, light)
++        val palette = if (light) accent.copy(
+             primary = ON_SURFACE, onPrimary = SURFACE,
+             primaryContainer = SURFACE_CONTAINER_HIGHEST, onPrimaryContainer = ON_SURFACE,
+             secondary = ON_SURFACE_VARIANT, onSecondary = SURFACE,
+             secondaryContainer = SURFACE_CONTAINER_HIGH, onSecondaryContainer = ON_SURFACE,
+             tertiary = accent.primary, onTertiary = accent.onPrimary,
+             tertiaryContainer = accent.primaryContainer, onTertiaryContainer = accent.onPrimaryContainer
+-        )
+-        return accent.copy(
++        ) else accent.copy(
+             primary = 0xFFF2F2F2.toInt(), onPrimary = 0xFF17181C.toInt(),
+             primaryContainer = 0xFF41454E.toInt(), onPrimaryContainer = 0xFFF2F2F2.toInt(),
+             secondary = 0xFFD2D3D8.toInt(), onSecondary = 0xFF17181C.toInt(),
+@@ -237,6 +250,8 @@ object JetStreamPalette {
+             tertiary = accent.primary, onTertiary = accent.onPrimary,
+             tertiaryContainer = accent.primaryContainer, onTertiaryContainer = accent.onPrimaryContainer
+         )
++        lastPresentation = Presentation(theme, seed, light, palette)
++        return palette
+     }
+ 
+     @JvmStatic
+diff --git a/app/src/leanback/res/layout/adapter_vod_rect.xml b/app/src/leanback/res/layout/adapter_vod_rect.xml
+index b5faa4cb08a0ac4141692f0822df6e661acdba9b..798bbdaaacbef969aca489ccd687f02de271ece8 100644
+--- a/app/src/leanback/res/layout/adapter_vod_rect.xml
++++ b/app/src/leanback/res/layout/adapter_vod_rect.xml
+@@ -28,58 +28,10 @@
+         android:singleLine="true"
+         android:textSize="16sp" />
+ 
+-    <com.fongmi.android.tv.ui.custom.JetStreamListItemContentLayout
++    <com.fongmi.android.tv.ui.custom.VodCardMetadataView
+         android:id="@+id/metadata"
+         android:layout_width="match_parent"
+         android:layout_height="20dp"
+         android:orientation="horizontal"
+-        android:visibility="invisible">
+-        <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
+-            android:id="@+id/year"
+-            android:layout_width="wrap_content"
+-            android:layout_height="match_parent"
+-            android:gravity="start|center_vertical"
+-            android:singleLine="true"
+-            android:textSize="12sp" />
+-        <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
+-            android:id="@+id/yearSeparator"
+-            android:layout_width="wrap_content"
+-            android:layout_height="match_parent"
+-            android:layout_marginStart="4dp"
+-            android:layout_marginEnd="4dp"
+-            android:gravity="center"
+-            android:importantForAccessibility="no"
+-            android:text="·"
+-            android:textSize="12sp"
+-            android:visibility="gone" />
+-        <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
+-            android:id="@+id/remark"
+-            android:layout_width="0dp"
+-            android:layout_height="match_parent"
+-            android:layout_weight="1"
+-            android:gravity="start|center_vertical"
+-            android:ellipsize="end"
+-            android:singleLine="true"
+-            android:textSize="12sp" />
+-        <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
+-            android:id="@+id/sourceSeparator"
+-            android:layout_width="wrap_content"
+-            android:layout_height="match_parent"
+-            android:layout_marginStart="4dp"
+-            android:layout_marginEnd="4dp"
+-            android:gravity="center"
+-            android:importantForAccessibility="no"
+-            android:text="·"
+-            android:textSize="12sp"
+-            android:visibility="gone" />
+-        <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
+-            android:id="@+id/site"
+-            android:layout_width="wrap_content"
+-            android:layout_height="match_parent"
+-            android:maxWidth="64dp"
+-            android:gravity="start|center_vertical"
+-            android:ellipsize="end"
+-            android:singleLine="true"
+-            android:textSize="12sp" />
+-    </com.fongmi.android.tv.ui.custom.JetStreamListItemContentLayout>
++        android:visibility="invisible" />
+ </com.fongmi.android.tv.ui.custom.JetStreamVodCardRootLayout>
+diff --git a/app/src/leanback/res/values/strings_content.xml b/app/src/leanback/res/values/strings_content.xml
+index 595282dbbcd7bd48320443d72e93405e3d008617..0304a106443896f10bb5e44e3bb05814d9f82cac 100644
+--- a/app/src/leanback/res/values/strings_content.xml
++++ b/app/src/leanback/res/values/strings_content.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
++    <string name="tv_metadata_separator" translatable="false">·</string>
+     <string name="tv_search_results_title">Results for “%1$s”</string>
+     <string name="tv_search_result_count">%1$d matches · %2$d sources</string>
+     <string name="tv_search_waiting">Searching your enabled sources…</string>
+diff --git a/app/src/main/java/com/fongmi/android/tv/model/DiscoverSourceSearch.java b/app/src/main/java/com/fongmi/android/tv/model/DiscoverSourceSearch.java
+index 150c0ae213bd84659d26cd2aac7941b252746abf..76ecd1268bb8897c24a754255ac8a06d5dfa807a 100644
+--- a/app/src/main/java/com/fongmi/android/tv/model/DiscoverSourceSearch.java
++++ b/app/src/main/java/com/fongmi/android/tv/model/DiscoverSourceSearch.java
+@@ -15,11 +15,14 @@ import java.util.LinkedHashSet;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.concurrent.atomic.AtomicLong;
++import java.util.function.Function;
+ 
+ /** Poster search shares the global spider budget and has a whole-session deadline. */
+ public final class DiscoverSourceSearch {
+-    public interface Listener {
+-        void onResult(Result result, int returned, int total);
++    public interface Listener extends ResultListener<Result> {}
++
++    public interface ResultListener<T> {
++        void onResult(T result, int returned, int total);
+         void onComplete(boolean deadline);
+     }
+ 
+@@ -27,6 +30,7 @@ public final class DiscoverSourceSearch {
+     private final AtomicLong generation = new AtomicLong();
+     private CallTimeout deadline;
+     private SiteApi.SearchRequest request;
++    private List<Query> plan = List.of();
+     private int returned;
+ 
+     public void start(List<Site> sites, List<String> keywords, Listener listener) {
+@@ -34,13 +38,19 @@ public final class DiscoverSourceSearch {
+     }
+ 
+     public void start(List<Site> sites, List<String> keywords, List<String> priorityKeys, Listener listener) {
++        start(sites, keywords, priorityKeys, Function.identity(), listener);
++    }
++
++    public <T> void start(List<Site> sites, List<String> keywords, List<String> priorityKeys,
++                          Function<Result, T> prepare, ResultListener<T> listener) {
+         stop();
+         long current = generation.get();
+         SiteApi.SearchRequest currentRequest = request = new SiteApi.SearchRequest();
+         returned = 0;
+         List<Job> jobs = new ArrayList<>();
+         String scope = SourceHealthManager.currentScope();
+-        for (Query query : queries(sites, keywords, priorityKeys)) {
++        plan = queries(sites, keywords, priorityKeys);
++        for (Query query : plan) {
+             jobs.add(new Job(query.site, query.keyword,
+                     SourceHealthManager.attempt(scope, query.site.getKey(), SourceHealthManager.Phase.SEARCH)));
+         }
+@@ -65,11 +75,20 @@ public final class DiscoverSourceSearch {
+                     deliver(job, null, error);
+                 }
+                 private void deliver(Job job, Result result, Throwable error) {
++                    if (generation.get() != current) return;
++                    // Health checks and relevance preparation stay off the UI thread.
++                    job.attempt.complete(result, error);
++                    T prepared;
++                    try {
++                        prepared = result == null ? null : prepare.apply(result);
++                    } catch (RuntimeException malformed) {
++                        prepared = null;
++                    }
++                    T value = prepared;
+                     App.post(() -> {
+                         if (generation.get() != current) return;
+-                        job.attempt.complete(result, error);
+-                        listener.onResult(result, ++returned, jobs.size());
+-                        if (returned == jobs.size()) {
++                        listener.onResult(value, ++returned, jobs.size());
++                        if (generation.get() == current && returned == jobs.size()) {
+                             stop();
+                             listener.onComplete(false);
+                         }
+@@ -100,6 +119,20 @@ public final class DiscoverSourceSearch {
+         return queries;
+     }
+ 
++    /** Whether these arguments would send exactly the requests of the search started last. */
++    public boolean covers(List<Site> sites, List<String> keywords, List<String> priorityKeys) {
++        return same(plan, queries(sites, keywords, priorityKeys));
++    }
++
++    static boolean same(List<Query> first, List<Query> second) {
++        if (first.size() != second.size()) return false;
++        for (int i = 0; i < first.size(); i++) {
++            // Instances rather than keys: a reloaded configuration may give a key to another site.
++            if (first.get(i).site != second.get(i).site || !first.get(i).keyword.equals(second.get(i).keyword)) return false;
++        }
++        return true;
++    }
++
+     public void stop() {
+         generation.incrementAndGet();
+         batch.stop();
+diff --git a/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvLoadFile.java b/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvLoadFile.java
+index 8d6a33320ee1b2a443e2b33a8608bcb3bcf73546..9ce68ae58862132988fdd43bc604cb45e04f8e50 100644
+--- a/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvLoadFile.java
++++ b/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvLoadFile.java
+@@ -6,10 +6,22 @@ import java.util.Locale;
+ final class MpvLoadFile {
+     private MpvLoadFile() { }
+ 
++    /** Explicit network playlists can start decoding at the resume segment before UI callbacks run. */
++    static boolean networkPlaylist(String url) {
++        if (url == null) return false;
++        String lower = url.toLowerCase(Locale.ROOT);
++        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false;
++        int query = lower.indexOf('?');
++        int fragment = lower.indexOf('#');
++        int end = query < 0 ? lower.length() : query;
++        if (fragment >= 0) end = Math.min(end, fragment);
++        return lower.substring(0, end).endsWith(".m3u8");
++    }
++
+     static boolean deferInitialSeek(String url) {
+         if (url == null || url.isEmpty()) return false;
+         String lower = url.toLowerCase(Locale.US);
+-        return lower.contains(".m3u8") || lower.startsWith("http://") || lower.startsWith("https://");
++        return !networkPlaylist(url) && (lower.contains(".m3u8") || lower.startsWith("http://") || lower.startsWith("https://"));
+     }
+ 
+     static String[] command(String url, long startPositionMs) {
+diff --git a/app/src/main/java/com/fongmi/android/tv/source/PosterSourceResults.java b/app/src/main/java/com/fongmi/android/tv/source/PosterSourceResults.java
+index 026446ada4fbd1388ba9ae395cfc4931b7e4ca3d..3eed0e117b5bcc57b8e0391a5bbb8afd81bfacde 100644
+--- a/app/src/main/java/com/fongmi/android/tv/source/PosterSourceResults.java
++++ b/app/src/main/java/com/fongmi/android/tv/source/PosterSourceResults.java
+@@ -57,17 +57,37 @@ public final class PosterSourceResults {
+         this.retention = sourcePriority.isEmpty() ? evidence : priorityOrder().reversed().thenComparing(evidence);
+     }
+ 
+-    public void add(List<Vod> items) {
+-        if (items == null) return;
++    public static List<PreparedItem> prepare(List<Vod> items, SearchRelevance.Query query, String expectedType) {
++        return prepare(items, query, kind(expectedType));
++    }
++
++    private static List<PreparedItem> prepare(List<Vod> items, SearchRelevance.Query query, Kind expectedKind) {
++        if (items == null || items.isEmpty()) return List.of();
++        List<PreparedItem> prepared = new ArrayList<>(items.size());
+         for (Vod item : items) {
+             if (item == null || item.getId().isEmpty() || item.getSiteKey().isEmpty()
+                     || item.isFolder() || item.isAction()) continue;
+-            String id = key(item);
+             SearchRelevance.Match match = SearchRelevance.evaluate(item, query);
++            Kind actualKind = expectedKind == Kind.UNKNOWN ? Kind.UNKNOWN : kind(item.getTypeName());
++            prepared.add(new PreparedItem(item, key(item), match, actualKind));
++        }
++        return prepared;
++    }
++
++    public void add(List<Vod> items) {
++        addPrepared(prepare(items, query, expectedKind));
++    }
++
++    public void addPrepared(List<PreparedItem> items) {
++        if (items == null) return;
++        for (PreparedItem entry : items) {
++            Vod item = entry.vod();
++            String id = entry.id();
++            SearchRelevance.Match match = entry.match();
+             if (expectedKind != Kind.UNKNOWN) {
+                 // A same-name film and series are different works. Titles, remarks and generic anime
+                 // categories are not evidence of kind; unknown categories remain manual candidates.
+-                Kind actualKind = kind(item.getTypeName());
++                Kind actualKind = entry.actualKind();
+                 if (actualKind != Kind.UNKNOWN && actualKind != expectedKind) {
+                     if (conflictingKinds.size() < 2000) conflictingKinds.add(id);
+                     Candidate previous = candidates.get(id);
+@@ -127,5 +147,25 @@ public final class PosterSourceResults {
+     private enum Kind { UNKNOWN, MOVIE, SERIES }
+ 
+     public static String key(Vod vod) { return vod.getSiteKey() + "\u0000" + vod.getId(); }
++
++    public static final class PreparedItem {
++        private final Vod vod;
++        private final String id;
++        private final SearchRelevance.Match match;
++        private final Kind actualKind;
++
++        private PreparedItem(Vod vod, String id, SearchRelevance.Match match, Kind actualKind) {
++            this.vod = vod;
++            this.id = id;
++            this.match = match;
++            this.actualKind = actualKind;
++        }
++
++        Vod vod() { return vod; }
++        String id() { return id; }
++        SearchRelevance.Match match() { return match; }
++        Kind actualKind() { return actualKind; }
++    }
++
+     public record Candidate(Vod vod, SearchRelevance.Match match) {}
+ }
+diff --git a/app/src/main/java/com/fongmi/android/tv/source/SmartSourceSelector.java b/app/src/main/java/com/fongmi/android/tv/source/SmartSourceSelector.java
+index 12ab4097a995f9fda7731da006761df6967a4b20..2c199ac8020570a40227b889c1bc808f128c798c 100644
+--- a/app/src/main/java/com/fongmi/android/tv/source/SmartSourceSelector.java
++++ b/app/src/main/java/com/fongmi/android/tv/source/SmartSourceSelector.java
+@@ -20,7 +20,8 @@ public final class SmartSourceSelector {
+ 
+     public static Vod selectSource(List<Vod> sources, EpisodeTarget target, String currentSite, SourceReliabilityStore reliability, String preferredFlag) {
+         if (sources == null || target == null) return null;
+-        List<Candidate> candidates = new ArrayList<>();
++        Vod bestSource = null;
++        int bestScore = Integer.MIN_VALUE;
+         for (Vod source : sources) {
+             if (source == null) continue;
+             FlagSelection flag = selectFlag(source, target, preferredFlag, reliability);
+@@ -31,26 +32,29 @@ public final class SmartSourceSelector {
+             int coverage = flag == null ? 0 : flag.coverage;
+             int score = (sameSite ? 1000 : 0) + coverage * 10 + source.getFlags().size() + reliabilityScore;
+             if (flag != null) score += target.score(flag.episode()) * 1000;
+-            candidates.add(new Candidate(source, score));
++            if (bestSource == null || score > bestScore) {
++                bestSource = source;
++                bestScore = score;
++            }
+         }
+-        candidates.sort(Comparator.comparingInt(Candidate::score).reversed());
+-        return candidates.isEmpty() ? null : candidates.get(0).source;
++        return bestSource;
+     }
+ 
+     public static FlagSelection selectFlag(Vod source, EpisodeTarget target, String preferredFlag, SourceReliabilityStore reliability) {
+-        if (source == null || target == null) return null;
+-        List<FlagSelection> matches = new ArrayList<>();
++        if (source == null || target == null || source.getFlags().isEmpty()) return null;
++        FlagSelection best = null;
++        Integer season = MediaMatcher.identity(source).getSeason();
++        int reliabilityScore = reliability == null ? 0 : reliability.score(source);
+         for (Flag flag : source.getFlags()) {
+-            Episode episode = findEpisode(flag, target, MediaMatcher.identity(source).getSeason());
++            Episode episode = findEpisode(flag, target, season);
+             if (episode == null) continue;
+             int score = flag.getFlag().equals(preferredFlag) ? 100 : 0;
+             score += Math.min(flag.getEpisodes().size(), 1000);
+             score += target.score(episode) * 1000;
+-            score += reliability == null ? 0 : reliability.score(source);
+-            matches.add(new FlagSelection(flag, episode, score, flag.getEpisodes().size()));
++            score += reliabilityScore;
++            if (best == null || score > best.score()) best = new FlagSelection(flag, episode, score, flag.getEpisodes().size());
+         }
+-        matches.sort(Comparator.comparingInt(FlagSelection::score).reversed());
+-        return matches.isEmpty() ? null : matches.get(0);
++        return best;
+     }
+ 
+     public static Episode findEpisode(Flag flag, EpisodeTarget target) {
+@@ -107,7 +111,4 @@ public final class SmartSourceSelector {
+ 
+     public record FlagSelection(Flag flag, Episode episode, int score, int coverage) {
+     }
+-
+-    private record Candidate(Vod source, int score) {
+-    }
+ }
+diff --git a/app/src/main/java/com/fongmi/android/tv/source/SourceReliabilityStore.java b/app/src/main/java/com/fongmi/android/tv/source/SourceReliabilityStore.java
+index be01722bffdc4521212e3b8b041663a001c10b7e..9a93900e8b6c643374de5d86586c72ba8b2eb29d 100644
+--- a/app/src/main/java/com/fongmi/android/tv/source/SourceReliabilityStore.java
++++ b/app/src/main/java/com/fongmi/android/tv/source/SourceReliabilityStore.java
+@@ -5,12 +5,14 @@ import com.github.catvod.utils.Prefers;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
++import java.util.regex.Pattern;
+ 
+ public final class SourceReliabilityStore {
+ 
+     private static final String PREFIX = "source_reliability_";
+     private static final int MIN_SCORE = -3;
+     private static final int MAX_SCORE = 3;
++    private static final Pattern INVALID_KEY = Pattern.compile("[^a-zA-Z0-9._-]");
+     private final Map<String, Integer> memory;
+     private final boolean persistent;
+ 
+@@ -32,9 +34,7 @@ public final class SourceReliabilityStore {
+         if (key == null || key.isEmpty()) return 0;
+         if (!persistent) return memory.getOrDefault(key, 0);
+         try {
+-            int value = Math.clamp(Prefers.getInt(PREFIX + key, 0), MIN_SCORE, MAX_SCORE);
+-            remember(key);
+-            return value;
++            return Math.clamp(Prefers.getInt(PREFIX + key, 0), MIN_SCORE, MAX_SCORE);
+         } catch (Throwable ignored) {
+             return memory.getOrDefault(key, 0);
+         }
+@@ -77,7 +77,7 @@ public final class SourceReliabilityStore {
+     }
+ 
+     private String key(Vod item) {
+-        return (item.getSiteKey() + "_" + item.getId()).replaceAll("[^a-zA-Z0-9._-]", "_");
++        return INVALID_KEY.matcher(item.getSiteKey() + "_" + item.getId()).replaceAll("_");
+     }
+ 
+     private void remember(String key) {
+diff --git a/app/src/main/java/com/fongmi/android/tv/ui/custom/CustomWallView.java b/app/src/main/java/com/fongmi/android/tv/ui/custom/CustomWallView.java
+index 9240a8a17207de197378fae74145b59da39946bf..ee002c3211ab153c046d17a7fd041409d00ef79b 100644
+--- a/app/src/main/java/com/fongmi/android/tv/ui/custom/CustomWallView.java
++++ b/app/src/main/java/com/fongmi/android/tv/ui/custom/CustomWallView.java
+@@ -1,7 +1,7 @@
+ package com.fongmi.android.tv.ui.custom;
+ 
+ import android.content.Context;
+-import android.graphics.drawable.Drawable;
++import android.graphics.Bitmap;
+ import android.net.Uri;
+ import android.util.AttributeSet;
+ import android.view.LayoutInflater;
+@@ -17,12 +17,19 @@ import androidx.media3.common.Player;
+ import androidx.media3.exoplayer.ExoPlayer;
+ import androidx.media3.ui.PlayerView;
+ 
++import com.bumptech.glide.Glide;
++import com.bumptech.glide.RequestBuilder;
++import com.bumptech.glide.load.engine.DiskCacheStrategy;
++import com.bumptech.glide.request.target.Target;
++import com.bumptech.glide.signature.ObjectKey;
+ import com.fongmi.android.tv.R;
++import com.fongmi.android.tv.api.config.WallConfig;
+ import com.fongmi.android.tv.databinding.ViewWallBinding;
+ import com.fongmi.android.tv.event.ConfigEvent;
+ import com.fongmi.android.tv.event.RefreshEvent;
+ import com.fongmi.android.tv.setting.Setting;
+ import com.fongmi.android.tv.utils.FileUtil;
++import com.fongmi.android.tv.utils.ImgUtil;
+ import com.fongmi.android.tv.utils.WallColorUtil;
+ 
+ import org.greenrobot.eventbus.EventBus;
+@@ -65,6 +72,7 @@ public class CustomWallView extends FrameLayout implements DefaultLifecycleObser
+ 
+     private void refresh() {
+         stop();
++        ImgUtil.clear(binding.image);
+         load();
+         theme();
+     }
+@@ -88,10 +96,10 @@ public class CustomWallView extends FrameLayout implements DefaultLifecycleObser
+     private void load() {
+         int wall = Setting.getWall();
+         int type = Setting.getWallType();
+-        if (isBuiltIn(wall, type)) loadRes(WALL_PAPERS[wall]);
++        if (isBuiltIn(wall, type)) loadWallpaper(WALL_PAPERS[wall], false);
+         else if (type == TYPE_VIDEO) loadVideo(FileUtil.getWall(wall));
+         else if (type == TYPE_GIF) loadGif(FileUtil.getWall(wall));
+-        else loadImage();
++        else loadWallpaper(FileUtil.getWallCache(), true);
+     }
+ 
+     protected void theme() {
+@@ -102,22 +110,12 @@ public class CustomWallView extends FrameLayout implements DefaultLifecycleObser
+         if (Setting.getThemeColor() == Setting.THEME_FOLLOW_WALLPAPER) RefreshEvent.theme();
+     }
+ 
+-    private void loadRes(int resId) {
+-        binding.image.setImageResource(resId);
+-    }
+-
+-    private void loadImage() {
+-        Drawable cache = cache();
+-        if (cache != null) binding.image.setImageDrawable(cache);
+-        else binding.image.setImageResource(R.drawable.wallpaper_1);
+-    }
+-
+     private void loadVideo(File file) {
+         ensurePlayer();
+         ensureVideoView();
+         video.setPlayer(player);
+         video.setVisibility(VISIBLE);
+-        binding.image.setImageDrawable(cache());
++        loadWallpaper(FileUtil.getWallCache(), false);
+         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)));
+         player.prepare();
+     }
+@@ -125,12 +123,20 @@ public class CustomWallView extends FrameLayout implements DefaultLifecycleObser
+     private void loadGif(File file) {
+         drawable = gif(file);
+         if (drawable != null) binding.image.setImageDrawable(drawable);
+-        else loadImage();
++        else loadWallpaper(FileUtil.getWallCache(), true);
++    }
++
++    private void loadWallpaper(Object model, boolean fallback) {
++        RequestBuilder<Bitmap> request = wallpaper(model);
++        if (model instanceof File) request = request.signature(new ObjectKey(WallConfig.get().snapshotVersion()));
++        if (fallback) request = request.error(wallpaper(R.drawable.wallpaper_1));
++        request.into(binding.image);
+     }
+ 
+-    private Drawable cache() {
+-        File file = FileUtil.getWallCache();
+-        return file.exists() ? Drawable.createFromPath(file.getAbsolutePath()) : null;
++    private RequestBuilder<Bitmap> wallpaper(Object model) {
++        // One async decode for concurrent full-screen views; ImageView applies centerCrop at draw time.
++        return Glide.with(getContext().getApplicationContext()).asBitmap().load(model)
++                .override(Target.SIZE_ORIGINAL).dontTransform().dontAnimate().diskCacheStrategy(DiskCacheStrategy.NONE);
+     }
+ 
+     private GifDrawable gif(File file) {
+@@ -188,6 +194,7 @@ public class CustomWallView extends FrameLayout implements DefaultLifecycleObser
+     public void onDestroy(@NonNull LifecycleOwner owner) {
+         EventBus.getDefault().unregister(this);
+         if (drawable != null) drawable.recycle();
++        if (binding != null) ImgUtil.clear(binding.image);
+         if (video != null) removeView(video);
+         if (player != null) player.release();
+         drawable = null;
+diff --git a/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java b/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java
+index 99cc045a32e0996a955af58261e9110f6fbf12e3..04cb21cd760bc861285aa1c4dd0539ac79261bec 100644
+--- a/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java
++++ b/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java
+@@ -199,6 +199,12 @@ public class ProgressLayout extends RelativeLayout {
+ 
+     private void showView(View view) {
+         view.animate().cancel();
++        if (!view.isLaidOut()) {
++            view.setAlpha(1f);
++            view.setTranslationY(0f);
++            view.setVisibility(VISIBLE);
++            return;
++        }
+         if (!Util.isLeanback()) {
+             view.setAlpha(0f);
+             view.setVisibility(VISIBLE);
+@@ -213,7 +219,7 @@ public class ProgressLayout extends RelativeLayout {
+ 
+     private void hideView(View view) {
+         view.animate().cancel();
+-        if (!Util.isLeanback()) {
++        if (!Util.isLeanback() || !view.isLaidOut()) {
+             view.setVisibility(INVISIBLE);
+             return;
+         }
+@@ -226,7 +232,7 @@ public class ProgressLayout extends RelativeLayout {
+ 
+     private void showStateView(View view) {
+         view.animate().cancel();
+-        if (!Util.isLeanback()) {
++        if (!Util.isLeanback() || !view.isLaidOut()) {
+             view.setVisibility(VISIBLE);
+             return;
+         }
+diff --git a/app/src/test/java/com/fongmi/android/tv/model/DiscoverSourceSearchTest.java b/app/src/test/java/com/fongmi/android/tv/model/DiscoverSourceSearchTest.java
+index ee3b82b2b8e07b4e0da01dae0decd8f8423d5b92..961de51b990af82deef0a2c1bab249fb188f23bc 100644
+--- a/app/src/test/java/com/fongmi/android/tv/model/DiscoverSourceSearchTest.java
++++ b/app/src/test/java/com/fongmi/android/tv/model/DiscoverSourceSearchTest.java
+@@ -9,6 +9,7 @@ import java.util.Arrays;
+ import java.util.List;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
+ import static org.junit.Assert.assertSame;
+ import static org.junit.Assert.assertTrue;
+ 
+@@ -70,6 +71,33 @@ public class DiscoverSourceSearchTest {
+         assertTrue(DiscoverSourceSearch.queries(List.of(site("a")), Arrays.asList(null, "", " "), List.of("a")).isEmpty());
+     }
+ 
++    @Test
++    public void identicalRequestsAreRecognisedSoRefinedMetadataNeedsNoSecondSearch() {
++        List<Site> sites = List.of(site("a"), site("b"));
++        List<DiscoverSourceSearch.Query> started = DiscoverSourceSearch.queries(sites, List.of("title", "alias"), List.of("b"));
++
++        assertTrue(DiscoverSourceSearch.same(started, DiscoverSourceSearch.queries(new ArrayList<>(sites),
++                List.of(" title", "alias", "title"), List.of("b", "missing"))));
++        assertTrue(DiscoverSourceSearch.same(List.of(), DiscoverSourceSearch.queries(sites, List.of(), List.of("b"))));
++    }
++
++    @Test
++    public void changedKeywordsOrderOrSiteInstancesRequireANewSearch() {
++        List<Site> sites = List.of(site("a"), site("b"));
++        List<DiscoverSourceSearch.Query> started = DiscoverSourceSearch.queries(sites, List.of("title", "alias"), List.of("b"));
++
++        for (List<String> keywords : List.of(List.of("title"), List.of("title", "other"), List.of("alias", "title"),
++                List.of("title 第2季", "title", "alias"))) {
++            assertFalse(keywords.toString(), DiscoverSourceSearch.same(started, DiscoverSourceSearch.queries(sites, keywords, List.of("b"))));
++        }
++        assertFalse("priority order", DiscoverSourceSearch.same(started, DiscoverSourceSearch.queries(sites, List.of("title", "alias"), List.of())));
++        assertFalse("removed site", DiscoverSourceSearch.same(started,
++                DiscoverSourceSearch.queries(List.of(sites.get(1)), List.of("title", "alias"), List.of("b"))));
++        // A reloaded configuration creates new sites, even when it keeps their keys.
++        assertFalse("reloaded sites", DiscoverSourceSearch.same(started,
++                DiscoverSourceSearch.queries(List.of(site("a"), site("b")), List.of("title", "alias"), List.of("b"))));
++    }
++
+     private static Site site(String key) { return Site.get(key, key); }
+ 
+     private static List<String> keys(List<DiscoverSourceSearch.Query> queries) {
+diff --git a/app/src/test/java/com/fongmi/android/tv/player/mpv/MpvLoadFileTest.java b/app/src/test/java/com/fongmi/android/tv/player/mpv/MpvLoadFileTest.java
+index 3bd6ff5ea30d9dcb1b5108fadfd771dc7ab5685d..ea0a58f710f5764794f202ce87b450a940cf4e06 100644
+--- a/app/src/test/java/com/fongmi/android/tv/player/mpv/MpvLoadFileTest.java
++++ b/app/src/test/java/com/fongmi/android/tv/player/mpv/MpvLoadFileTest.java
+@@ -12,12 +12,20 @@ public class MpvLoadFileTest {
+         assertEquals(-1, Integer.parseInt(command[3]));
+         assertFalse(MpvLoadFile.deferInitialSeek(url));
+     }
+-    @Test public void httpAndHlsKeepTheirPostLoadSeekInsteadOfStartOptions() {
+-        for (String url : new String[]{"https://media.test/file.mp4", "HTTP://media.test/stream", "file:///cache/PLAYLIST.M3U8"}) {
++    @Test public void opaqueHttpAndLocalPlaylistsKeepTheirPostLoadSeek() {
++        for (String url : new String[]{"https://media.test/file.mp4", "HTTP://media.test/stream", "https://media.test/resolve?name=stream.m3u8", "file:///cache/PLAYLIST.M3U8"}) {
+             assertTrue(MpvLoadFile.deferInitialSeek(url));
+             assertArrayEquals(new String[]{"loadfile", url, "replace"}, MpvLoadFile.command(url, 8_000));
+         }
+     }
++    @Test public void networkPlaylistPassesResumeToNativeDemuxerAtLoadTime() {
++        String url = "HTTPS://media.test/movie/INDEX.M3U8?quality=high#t";
++        assertTrue(MpvLoadFile.networkPlaylist(url));
++        assertFalse(MpvLoadFile.deferInitialSeek(url));
++        assertArrayEquals(new String[]{"loadfile", url, "replace", "-1", "start=68.125"},
++                MpvLoadFile.command(url, 68_125));
++        assertArrayEquals(new String[]{"loadfile", url, "replace"}, MpvLoadFile.command(url, 0));
++    }
+     @Test public void startAtZeroAndUnsetPositionDoNotNeedOptionalArguments() {
+         for (long position : new long[]{0, -1, Long.MIN_VALUE + 1})
+             assertArrayEquals(new String[]{"loadfile", "/data/local.mp4", "replace"}, MpvLoadFile.command("/data/local.mp4", position));
+diff --git a/app/src/test/java/com/fongmi/android/tv/source/SourceSelectionTest.java b/app/src/test/java/com/fongmi/android/tv/source/SourceSelectionTest.java
+index 31f2aecf6919b1ef9647e93cec083a3d5c75e840..ef627672ce89f0b3f2848614adbbe810b1adc86a 100644
+--- a/app/src/test/java/com/fongmi/android/tv/source/SourceSelectionTest.java
++++ b/app/src/test/java/com/fongmi/android/tv/source/SourceSelectionTest.java
+@@ -70,6 +70,31 @@ public class SourceSelectionTest {
+         assertSame(second, SmartSourceSelector.selectSource(List.of(first, second), EpisodeTarget.of(1), "other", store));
+     }
+ 
++    @Test
++    public void preservesFirstSourceWhenMatchingScoresTie() {
++        Vod first = vod("Show", "site-a", "a");
++        Vod second = vod("Show", "site-b", "b");
++        addEpisode(first, "01", "a1");
++        addEpisode(second, "01", "b1");
++
++        assertSame(first, SmartSourceSelector.selectSource(List.of(first, second), EpisodeTarget.of(1), "other", null));
++        assertSame(second, SmartSourceSelector.selectSource(List.of(second, first), EpisodeTarget.of(1), "other", null));
++    }
++
++    @Test
++    public void preservesFirstLineWhenMatchingScoresTie() {
++        Vod source = vod("Show", "site-a", "a");
++        Flag first = new Flag("first");
++        Flag second = new Flag("second");
++        first.getEpisodes().add(Episode.create("01", "a1"));
++        second.getEpisodes().add(Episode.create("01", "b1"));
++        source.setFlags(List.of(first, second));
++
++        assertSame(first, SmartSourceSelector.selectFlag(source, EpisodeTarget.of(1), "", null).flag());
++        source.setFlags(List.of(second, first));
++        assertSame(second, SmartSourceSelector.selectFlag(source, EpisodeTarget.of(1), "", null).flag());
++    }
++
+     @Test
+     public void allowsUndetailedCandidateForDeferredEpisodeValidation() {
+         Vod missing = vod("同名", "site-a", "a");

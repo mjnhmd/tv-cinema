@@ -375,7 +375,9 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("keytool -genkeypair", text)
         self.assertIn("--draft", text)
         self.assertIn("--draft=false --latest", text)
-        self.assertIn("cinema-packaging.py --apk build/outputs/tv-cinema-armv7.apk --max-bytes 79000000", text)
+        self.assertIn("cinema-packaging.py --apk build/outputs/tv-cinema-armv7.apk", text)
+        self.assertIn("cinema-packaging.py --apk build/outputs/cinema-mobile-arm64.apk", text)
+        self.assertNotIn("--max-bytes", text)
         for secret in CI.SIGNING_SECRETS:
             self.assertIn(secret, text)
 

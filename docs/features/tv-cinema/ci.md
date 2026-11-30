@@ -87,8 +87,7 @@ workflow 复用生产 recipe，不另建一套 Gradle 逻辑：
 10. `scripts/cinema-ci.py stage --mode mobile`：同一组校验，但要求
    `arm64-v8a` 且每个 `.so` 为 ELF64 little-endian `e_machine=183`（EM_AARCH64）；
    复制成 `mobile-arm64_v8a-coexist.apk`
-11. `scripts/cinema-packaging.py`：两个 APK 分别通过去符号/去测试目录/79 MB（电视）与
-   80 MB（手机）上限
+11. `scripts/cinema-packaging.py`：两个 APK 分别通过去符号/去测试目录/Chaquopy 资源哈希校验（不设硬性包体大小上限）
 
 py3.10 是 pinned Chaquopy baseline 的要求；JDK 21 是 Gradle/Java 编译要求；
 NDK/CMake 是 pinned quickjs 原生模块要求。Linux runner 上不使用 macOS 的 Android

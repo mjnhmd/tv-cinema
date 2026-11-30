@@ -367,6 +367,32 @@
   - Mobile ARM64 JVM unit tests (shared suites + `update.*`): 16 suites, 119 tests, 0 failures.
   - API 28 ARM64 emulator (`cinema-api28-arm64`) instrumentation test `CinemaEpisodePanelAndroidTest`: `OK (1 test)` in 6.1s, verifying `detail -> Right -> episode`, `video -> Right -> flag`, `episode -> Left -> array -> Left -> detail`, and single-episode (`array` GONE) `flag <-> episode` Up/Down + `episode -> Left -> detail`.
 - Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) D-pad feel and live session acceptance after installing the next release.
+- Committed & pushed as `0b496f83d` on `origin/fongmi`.
+
+## Implemented — Batch 2: upstream PR #137 / #135 performance & PR #125 MPV stability — 2026-11-30
+- User request: continue executing Batch 2 optimizations (`wobuhui666/TV` PR #137, PR #135, PR #125) on top of Batch 1 (`0b496f83d`).
+- PR #137 & PR #135 low-end TV UI, wallpaper, and source-search optimizations:
+  - `HomeActivity.java` & `ProgressLayout.java`: avoid redundant `showProgress()` / `showContent()` transition on poster-home cold start and skip fade/translate/scale animations when `!view.isLaidOut()`.
+  - `JetStreamNativeTheme.kt`: added `generation` counter so RecyclerView re-attaching cached holders during scrolling skips theme rebinding when the theme has not changed.
+  - `JetStreamPageSurfaces.kt`: replaced `ShapeableImageView` with lightweight `AppCompatImageView` (+ existing `clipToOutline = true`) for poster/shelf image views and removed duplicate initial `setTextColor` / `setColor` / `setStroke` calls.
+  - `JetStreamPalette.kt`: cached `lastPresentation` `(theme, seed, light, palette)` across repeated theme/color lookups.
+  - Lazy poster card metadata: added overlays `distribution/overlay/VodCardMetadataView.kt` and `distribution/overlay/view_vod_card_metadata.xml`; updated `adapter_vod_rect.xml`, `strings_content.xml`, `VodRectHolder.java`, and `PosterKeepPresenter.java` so poster rows reserve the 20dp caption height and only inflate the 5 metadata `TextView`s when a card receives focus.
+  - `WallConfig.java` & `CustomWallView.java`: added `snapshotVersion` (`AtomicLong`), atomic temp-file rename + `Glide.with(App.get()).clear(request)` in `setSnapshot()` (preserving our `1280x720` / JPEG 90 low-end cap), and switched `CustomWallView` from main-thread `Drawable.createFromPath` / `setImageResource` to async shared-cache Glide loading keyed by `snapshotVersion`.
+  - `DiscoverSourceSearch.java`, `PosterSourceResults.java`, `PosterSourcesController.java`: added `covers()` / `same()` and background `Function<Result, T> prepare` worker overload (`ResultListener<T>`), moving `PosterSourceResults` `SearchRelevance.evaluate` + `Trans.t2s` + kind regex matching off the main thread onto the bounded search worker.
+  - `SmartSourceSelector.java` & `SourceReliabilityStore.java`: single-pass `selectSource()` / `selectFlag()` without intermediate list allocation/sorting, precompiled `INVALID_KEY` regex, and removed SharedPreferences write (`remember()`) from read-only `score()`.
+  - `app/build.gradle` & `.github/workflows/cinema-armv7.yml`: per user direction (no hard APK size limit), removed `--max-bytes 79000000` / `80000000` from CI while keeping ELF symbol stripping, Python test trimming, and Chaquopy hash verification; enabled PR #137 `noCompress += ['misans_regular.ttf', 'misans_medium.ttf', 'misans_semibold.ttf']` so Android 9 TV opens themed fonts via mmap on first layout.
+  - Skipped post-`17abcd74` Calendar/MediaLibrary screens (`AiringCalendarActivity`, `LibraryDetailActivity`, `LibraryResourcesController`, `VodSelectionDialog`, `GlideWarmup`) that do not exist in our baseline.
+- PR #125 + PR #137 MPV playback stability & HLS resume:
+  - `VodPlaybackController.java`: added `refresh(boolean preservePosition)` so `refresh()` samples `host.getPlayerPosition()` before `stopPlaybackForRefresh()` while `selectEpisode()` and empty-player `replay()` pass `refresh(false)`.
+  - `MpvLoadFile.java`: added `networkPlaylist(url)` so explicit HTTP(S) `.m3u8` URLs pass `start=` to libmpv at load time instead of decoding segment 0 first.
+  - `MpvPlayer.java`: reopened EOF files in `handleSeek()` (`COMMAND_SEEK_TO_DEFAULT_POSITION`), gated stale `time-pos`/`pause`/`speed` callbacks during load/resume seek (`pendingResumeSeekMs`, `canReadPosition()`, `finishResumeSeek()`, `acceptPosition()`, `updateBufferingState()`, `restorePlaybackControls()`, `observeProperty("seeking")`), added `verifyPlaylistStart` exact-seek fallback for HLS playlists ignoring `start=`, and added `suspendedVideoTrack` (`vid=no` on `detachSurface`, restore + refill at `positionMs` on `attachSurface`) to prevent audio-only black screen after returning from subtitle file selection.
+- Patch & overlay sync: `distribution/cinema.patch` (123 sections, `cinemaPatchSha256` → `a510a51420f4ef36ee3fa7bcce1ab8c9d65c1d55739bc53016cdc82ef75f4648`), `distribution/baseline.json` (130 copies: added `VodCardMetadataView.kt`, `view_vod_card_metadata.xml`, `VodPlaybackControllerTest.java`), updated `DiscoverSourceSearchTest.java`, `SourceSelectionTest.java`, `MpvLoadFileTest.java`, `CinemaOptimizationTest.java`.
+- Evidence (committed & pushed):
+  - Pristine `git apply --check distribution/cinema.patch` on `17abcd74`: PASS; `cinema-prepare.py` & `cinema-verify-inputs.py`: PASS; `scripts/tests/test_cinema_*.py`: 32/32 OK.
+  - Leanback ARMv7 JVM unit tests: 87 suites, 683 tests, 0 failures.
+  - Mobile ARM64 JVM unit tests: 37 suites, 358 tests, 0 failures.
+  - API 28 ARM64 emulator (`cinema-api28-arm64`) instrumentation tests: 13/13 OK (`CinemaEpisodePanelAndroidTest` 1/1, `PosterKeepShelfIntegrationTest` 7/7, `PosterSourceSearchIntegrationTest` 5/5).
+- Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`) scroll frame pacing and live MPV replay/refresh/subtitle-return acceptance after installing the next release.
 
 ## Not yet verified
 - Android 9 installation and hardware decoding on the user's ARMv7 television.

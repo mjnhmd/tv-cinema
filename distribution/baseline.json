@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "3fde89d378f20cef1a4ff9be4c1fd331630ce7055d648d8e22f8270c06e2bbbb",
+  "cinemaPatchSha256": "a510a51420f4ef36ee3fa7bcce1ab8c9d65c1d55739bc53016cdc82ef75f4648",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d3f22c64ab90a1476b489c2b4f06de8296672497f2998161efb4d906f9a4a66c",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "29b1ef4c8d0b48475c1b5dba464d46157d7ec2e13ce913a67fcca93e4b2c20d6"
@@ -525,6 +525,18 @@
     {
       "source": "distribution/overlay/RexNowManifestCoalesceTest.java",
       "target": "app/src/test/java/com/fongmi/android/tv/api/rex/RexNowManifestCoalesceTest.java"
+    },
+    {
+      "source": "distribution/overlay/VodCardMetadataView.kt",
+      "target": "app/src/leanback/java/com/fongmi/android/tv/ui/custom/VodCardMetadataView.kt"
+    },
+    {
+      "source": "distribution/overlay/view_vod_card_metadata.xml",
+      "target": "app/src/leanback/res/layout/view_vod_card_metadata.xml"
+    },
+    {
+      "source": "distribution/overlay/VodPlaybackControllerTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java"
     }
   ],
   "cinemaDanmakuPatchSha256": "549109f32092da5dd5eb1991373e4b286f3820f9d01ec3b9a55598262148f081",
