@@ -36,10 +36,11 @@ public final class CinemaNetworkTrace implements EventListener.Factory {
         return new Trace(call);
     }
 
-    private static boolean skip(Request request, HttpUrl url) {
+    static boolean skip(Request request, HttpUrl url) {
         if (request.header("Range") != null) return true;
         if (request.header("X-Cinema-Log") != null) return true;
         String path = url.encodedPath().toLowerCase(Locale.US);
+        if ("127.0.0.1".equals(url.host()) && "/shutdown".equals(path)) return true;
         for (String suffix : SKIP_SUFFIX) if (path.endsWith(suffix)) return true;
         String full = url.toString().toLowerCase(Locale.US);
         for (String token : SKIP_CONTAINS) if (full.contains(token)) return true;

@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "1ecaf6fd43399977b01b80fc43c21821fe2f75df72de9108dfe7c7e873a60a78",
+  "cinemaPatchSha256": "3fde89d378f20cef1a4ff9be4c1fd331630ce7055d648d8e22f8270c06e2bbbb",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d3f22c64ab90a1476b489c2b4f06de8296672497f2998161efb4d906f9a4a66c",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "29b1ef4c8d0b48475c1b5dba464d46157d7ec2e13ce913a67fcca93e4b2c20d6"
@@ -513,6 +513,18 @@
     {
       "source": "distribution/overlay/CinemaRexFeedFallbackTest.java",
       "target": "app/src/test/java/com/fongmi/android/tv/ui/rex/CinemaRexFeedFallbackTest.java"
+    },
+    {
+      "source": "distribution/overlay/TmdbSearchCache.java",
+      "target": "app/src/main/java/com/fongmi/android/tv/utils/TmdbSearchCache.java"
+    },
+    {
+      "source": "distribution/overlay/CinemaOptimizationTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/utils/CinemaOptimizationTest.java"
+    },
+    {
+      "source": "distribution/overlay/RexNowManifestCoalesceTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/api/rex/RexNowManifestCoalesceTest.java"
     }
   ],
   "cinemaDanmakuPatchSha256": "549109f32092da5dd5eb1991373e4b286f3820f9d01ec3b9a55598262148f081",

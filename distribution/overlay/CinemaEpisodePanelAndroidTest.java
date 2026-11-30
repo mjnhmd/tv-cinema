@@ -101,6 +101,22 @@ public final class CinemaEpisodePanelAndroidTest {
         await(() -> read(() -> inside(R.id.detail) || inside(R.id.video)),
                 "left at the first range chip must leave the horizontal rail");
 
+        // Pressing Right from left-column detail buttons must move across buttons and enter the episode grid directly to its right.
+        main(() -> view(R.id.detail).requestFocus());
+        await(() -> read(() -> inside(R.id.detail)), "detail buttons focus");
+        for (int step = 0; step < 4 && read(() -> inside(R.id.detail)); step++) {
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        }
+        assertTrue("Right from left-column detail buttons must enter the episode grid",
+                read(() -> inside(R.id.episode)));
+
+        // Pressing Right from the top-left video preview must enter the top-right playback source row.
+        main(() -> view(R.id.video).requestFocus());
+        await(() -> read(() -> inside(R.id.video)), "video focus");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue("Right from video preview must enter the source row",
+                read(() -> inside(R.id.flag)));
+
         main(() -> episodes().setFocusedPosition(40));
         await(() -> episodes().getFocusedPosition() == 40, "focus long episode through range jump");
         TextView name = (TextView) view(R.id.episodeFocusName);
@@ -111,6 +127,20 @@ public final class CinemaEpisodePanelAndroidTest {
         invoke("renderEpisodes", List.class, few);
         await(() -> view(R.id.episodeSummary).getVisibility() == View.VISIBLE, "short-list summary");
         NativeUiEvidence.capture("cinema-episodes-short");
+
+        // Single-episode / movie layout hides the range row; verify D-pad skips GONE array cleanly.
+        invoke("renderEpisodes", List.class, episodes(1));
+        await(() -> view(R.id.array).getVisibility() == View.GONE, "single episode hides ranges");
+        main(() -> view(R.id.flag).requestFocus());
+        await(() -> read(() -> inside(R.id.flag)), "flag focus on single episode");
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        await(() -> read(() -> inside(R.id.episode)), "down from flag skips hidden ranges into episode grid");
+        press(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> read(() -> inside(R.id.flag)), "up from episode grid skips hidden ranges back to flag");
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        await(() -> read(() -> inside(R.id.episode)), "back to single episode");
+        press(KeyEvent.KEYCODE_DPAD_LEFT);
+        await(() -> read(() -> inside(R.id.detail)), "left from single episode returns directly to detail buttons");
     }
 
     private List<Episode> episodes(int count) {

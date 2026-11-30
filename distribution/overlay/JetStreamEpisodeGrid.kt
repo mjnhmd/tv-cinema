@@ -190,8 +190,9 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
             View.FOCUS_RIGHT -> nextFocusRightId
             else -> View.NO_ID
         }
+        if (targetId == id) return true
         val explicitTarget = if (targetId != View.NO_ID) rootView.findViewById<View>(targetId) else null
-        val next = explicitTarget ?: focusSearch(direction)
+        val next = if (explicitTarget != null && explicitTarget.isShown && explicitTarget.isEnabled) explicitTarget else focusSearch(direction)
         return next != null && next !== this && next.isShown && next.isEnabled && next.requestFocus()
     }
 

@@ -930,7 +930,7 @@ index 21e1d40bbbe94c59983435d257cabbbfb0acaaac..d15e131243ec7f1590e373db7780d7c7
      }
  
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
-index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0ef14c0e8 100644
+index b181c843f13ab06b0daed7360f5954b7b594d37f..5cc51787f55c7fc4a5f257a7ea9638e181c2bfe1 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 @@ -1,5 +1,7 @@
@@ -1199,7 +1199,7 @@ index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0
          setJetStreamCommand("video", mBinding.control.action.video, isVisible(mBinding.control.action.video));
          setJetStreamCommand("danmaku", mBinding.control.action.danmaku, DanmakuSetting.isLoad());
          setJetStreamCommand("speed", mBinding.control.action.speed, true);
-@@ -1736,23 +1787,41 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1736,23 +1787,56 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
              mBinding.detail.setNextFocusDownId(R.id.video);
              return;
          }
@@ -1207,24 +1207,38 @@ index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0
 -        for (int id : Arrays.asList(R.id.episode, R.id.array, R.id.flag, R.id.quality, R.id.part, R.id.quick)) {
 -            View row = findViewById(id);
 -            if (row != null && row.getVisibility() == View.VISIBLE && mBinding.scroll.getVisibility() == View.VISIBLE) rows.add(row);
-+        int tool = firstVisible(R.id.flag, R.id.array, R.id.episode);
-+        int aux = firstVisible(R.id.quality, R.id.part, R.id.quick);
++        List<View> visibleTools = visibleViews(R.id.flag, R.id.array, R.id.episode);
++        List<View> visibleExtras = visibleViews(R.id.quality, R.id.part, R.id.quick);
++        int topRight = visibleTools.isEmpty() ? R.id.detail : visibleTools.get(0).getId();
++        int detailRight = firstVisible(R.id.episode, R.id.array, R.id.flag);
++        int aux = visibleExtras.isEmpty() ? R.id.detail : visibleExtras.get(0).getId();
 +        mBinding.video.setNextFocusLeftId(R.id.video);
-+        mBinding.video.setNextFocusRightId(R.id.detail);
++        mBinding.video.setNextFocusRightId(topRight);
 +        mBinding.video.setNextFocusUpId(R.id.video);
 +        mBinding.video.setNextFocusDownId(R.id.detail);
-+        mBinding.detail.setNextFocusLeftId(R.id.video);
-+        mBinding.detail.setNextFocusRightId(tool);
++        mBinding.detail.setNextFocusLeftId(R.id.detail);
++        mBinding.detail.setNextFocusRightId(detailRight);
 +        mBinding.detail.setNextFocusUpId(R.id.video);
 +        mBinding.detail.setNextFocusDownId(aux);
-+        // The right rail reads source -> ranges -> episodes; leaving it returns to the preview.
-+        int[] tools = {R.id.flag, R.id.array, R.id.episode};
-+        for (int index = 0; index < tools.length; index++) {
-+            View row = findViewById(tools[index]);
-+            row.setNextFocusLeftId(index == tools.length - 1 ? firstVisible(R.id.array, R.id.flag) : R.id.detail);
-+            row.setNextFocusRightId(row.getId());
-+            row.setNextFocusUpId(index == 0 ? R.id.detail : tools[index - 1]);
-+            row.setNextFocusDownId(index == tools.length - 1 ? row.getId() : tools[index + 1]);
++        // The right rail reads source -> ranges -> episodes; skip GONE rows so D-pad never stalls.
++        for (int index = 0; index < visibleTools.size(); index++) {
++            View row = visibleTools.get(index);
++            int id = row.getId();
++            int leftTarget = id == R.id.episode
++                    ? firstVisible(R.id.array)
++                    : (id == R.id.flag ? R.id.video : R.id.detail);
++            row.setNextFocusLeftId(leftTarget);
++            row.setNextFocusRightId(id);
++            row.setNextFocusUpId(index == 0 ? id : visibleTools.get(index - 1).getId());
++            row.setNextFocusDownId(index == visibleTools.size() - 1 ? id : visibleTools.get(index + 1).getId());
++        }
++        for (int index = 0; index < visibleExtras.size(); index++) {
++            View row = visibleExtras.get(index);
++            int id = row.getId();
++            row.setNextFocusLeftId(id);
++            row.setNextFocusRightId(detailRight == R.id.detail ? id : detailRight);
++            row.setNextFocusUpId(index == 0 ? R.id.detail : visibleExtras.get(index - 1).getId());
++            row.setNextFocusDownId(index == visibleExtras.size() - 1 ? id : visibleExtras.get(index + 1).getId());
          }
 -        int first = rows.isEmpty() ? R.id.video : rows.get(0).getId();
 -        mBinding.video.setNextFocusDownId(first);
@@ -1233,16 +1247,19 @@ index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0
 -            View row = rows.get(i);
 -            int up = i == 0 ? R.id.video : rows.get(i - 1).getId();
 -            int down = i == rows.size() - 1 ? row.getId() : rows.get(i + 1).getId();
-+        int[] extras = {R.id.quality, R.id.part, R.id.quick};
-+        for (int index = 0; index < extras.length; index++) {
-+            View row = findViewById(extras[index]);
-             row.setNextFocusLeftId(row.getId());
-             row.setNextFocusRightId(row.getId());
+-            row.setNextFocusLeftId(row.getId());
+-            row.setNextFocusRightId(row.getId());
 -            row.setNextFocusUpId(up);
 -            row.setNextFocusDownId(down);
-+            row.setNextFocusUpId(index == 0 ? R.id.detail : extras[index - 1]);
-+            row.setNextFocusDownId(index == extras.length - 1 ? row.getId() : extras[index + 1]);
++    }
++
++    private List<View> visibleViews(int... ids) {
++        List<View> visible = new ArrayList<>();
++        for (int id : ids) {
++            View view = findViewById(id);
++            if (view != null && view.getVisibility() == View.VISIBLE) visible.add(view);
 +        }
++        return visible;
 +    }
 +
 +    private int firstVisible(int... ids) {
@@ -1254,7 +1271,7 @@ index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0
      }
  
      private void showTitleText(String name) {
-@@ -1882,6 +1951,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1882,6 +1966,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          boolean owner = service() != null && isOwner();
          long position = owner ? player().getPosition() : C.TIME_UNSET;
          long duration = owner ? player().getDuration() : C.TIME_UNSET;
@@ -1262,7 +1279,7 @@ index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0
          if (mVod != null) mVod.saveHistory(exit, System.currentTimeMillis(), position, duration);
      }
  
-@@ -2068,6 +2138,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2068,6 +2153,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          long position = player().getPosition();
          long duration = player().getDuration();
          if (position < 0 || duration <= 0) return;
@@ -1270,7 +1287,7 @@ index b181c843f13ab06b0daed7360f5954b7b594d37f..d401a4e58b42be823b4aca23d088aef0
          mVod.onTimeChanged(time, position, duration);
      }
  
-@@ -2291,7 +2362,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2291,7 +2377,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          super.onStart();
          if (mSpecs != null) mSpecs.setStarted(true);
          SyncplaySession.get().observe(mSyncplayObserver);
@@ -1504,10 +1521,29 @@ index 3f9a763641caa3a53f761767ce7f817a0d1b44ce..db68de13aa339e76761d494a9d3e1ec1
          view.animate().alpha(1f).setDuration(EXIT_DURATION).setInterpolator(enterInterpolator).start()
      }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamChipRow.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamChipRow.kt
-index e9e16355c27e85acc7475c204f80476f641ede84..2a58d0d31fb50840e1dbdd92419d68f89efabf6a 100644
+index e9e16355c27e85acc7475c204f80476f641ede84..99a523a7032d8d8afc27a85cd07abc207cd7926a 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamChipRow.kt
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamChipRow.kt
-@@ -193,6 +193,9 @@ class JetStreamChipRow @JvmOverloads constructor(
+@@ -145,9 +145,16 @@ class JetStreamChipRow @JvmOverloads constructor(
+     }
+ 
+     private fun moveViewFocus(direction: Int): Boolean {
+-        val targetId = if (direction == View.FOCUS_UP) nextFocusUpId else nextFocusDownId
++        val targetId = when (direction) {
++            View.FOCUS_UP -> nextFocusUpId
++            View.FOCUS_DOWN -> nextFocusDownId
++            View.FOCUS_LEFT -> nextFocusLeftId
++            View.FOCUS_RIGHT -> nextFocusRightId
++            else -> View.NO_ID
++        }
++        if (targetId == id) return true
+         val explicitTarget = if (targetId != View.NO_ID) rootView.findViewById<View>(targetId) else null
+-        val next = explicitTarget ?: focusSearch(direction)
++        val next = if (explicitTarget != null && explicitTarget.isShown && explicitTarget.isEnabled) explicitTarget else focusSearch(direction)
+         return next != null && next !== this && next.isShown && next.isEnabled && next.requestFocus()
+     }
+ 
+@@ -193,6 +200,9 @@ class JetStreamChipRow @JvmOverloads constructor(
                          when (event.nativeKeyEvent.keyCode) {
                              KeyEvent.KEYCODE_DPAD_UP -> moveViewFocus(View.FOCUS_UP)
                              KeyEvent.KEYCODE_DPAD_DOWN -> moveViewFocus(View.FOCUS_DOWN)
@@ -1669,7 +1705,7 @@ index b6821c6f60412b611ba97bb5c79f3f561a030bb8..0bb659126c465f27220a31e484dfe890
              }
          }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt
-index ac39ff77cc54b8eb290ba1652389ad8cb4495129..994ea3fb799160fbc4d1926fb0a337d7ef586430 100644
+index ac39ff77cc54b8eb290ba1652389ad8cb4495129..df764f588d026201f13da2d94824e662f659f37c 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt
 @@ -1,5 +1,7 @@
@@ -1684,7 +1720,7 @@ index ac39ff77cc54b8eb290ba1652389ad8cb4495129..994ea3fb799160fbc4d1926fb0a337d7
  
      private fun triggerSettingAction(key: String, longClick: Boolean) {
          if (!isActionAvailable(key)) return
-+        CinemaEventLog.event("setting", if (longClick) "long" else "click", "key=\$key")
++        CinemaEventLog.event("setting", if (longClick) "long" else "click", "key=$key")
          if (longClick) listener?.onSettingLongAction(key) else listener?.onSettingAction(key)
      }
  
@@ -1825,10 +1861,18 @@ index 56d17c6f81eb0da4e4121c2082816f30887d39a8..0821bf1ff5940ad070f66d8d0815470b
  
      @Composable
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt
-index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706ce230cc8 100644
+index 94673697dd6773fe1842f5cd6cc75d535f1921eb..1bf2f342d65aab62a7ed1c98f934528d7d7d4bf2 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt
-@@ -12,6 +12,7 @@ import androidx.appcompat.widget.AppCompatImageView
+@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable
+ import android.text.Spanned
+ import android.text.method.LinkMovementMethod
+ import android.util.AttributeSet
++import android.view.View
+ import android.widget.ImageView
+ import android.widget.TextView
+ import androidx.annotation.DrawableRes
+@@ -12,6 +13,7 @@ import androidx.appcompat.widget.AppCompatImageView
  import androidx.compose.foundation.layout.Arrangement
  import androidx.compose.foundation.layout.BoxWithConstraints
  import androidx.compose.foundation.layout.Column
@@ -1836,7 +1880,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
  import androidx.compose.foundation.layout.Row
  import androidx.compose.foundation.layout.Spacer
  import androidx.compose.foundation.layout.fillMaxSize
-@@ -96,7 +97,6 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -96,7 +98,6 @@ class JetStreamVodDetailView @JvmOverloads constructor(
      )
  
      private enum class DetailAction {
@@ -1844,7 +1888,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
          SUMMARY,
          KEEP,
          CHANGE
-@@ -119,6 +119,7 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -119,6 +120,7 @@ class JetStreamVodDetailView @JvmOverloads constructor(
      private var selectedAction by mutableStateOf(0)
      private var entryFocusToken by mutableStateOf(0L)
      private var logoLoadFailed by mutableStateOf(false)
@@ -1852,7 +1896,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
  
      init {
          isFocusable = true
-@@ -129,10 +130,15 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -129,10 +131,15 @@ class JetStreamVodDetailView @JvmOverloads constructor(
      @Composable
      override fun Content() {
          JetStreamTheme {
@@ -1869,7 +1913,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
      override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
          super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
          if (gainFocus) {
-@@ -207,6 +213,89 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -207,6 +214,89 @@ class JetStreamVodDetailView @JvmOverloads constructor(
          }
      }
  
@@ -1959,27 +2003,74 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
      @Composable
      private fun TitleBlock() {
          if (logoUrl.isNotEmpty() && !logoLoadFailed) {
-@@ -333,16 +422,14 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -322,6 +412,20 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+         )
+     }
+ 
++    private fun moveViewFocus(direction: Int): Boolean {
++        val targetId = when (direction) {
++            View.FOCUS_UP -> nextFocusUpId
++            View.FOCUS_DOWN -> nextFocusDownId
++            View.FOCUS_LEFT -> nextFocusLeftId
++            View.FOCUS_RIGHT -> nextFocusRightId
++            else -> View.NO_ID
++        }
++        if (targetId == id) return false
++        val explicitTarget = if (targetId != View.NO_ID) rootView.findViewById<View>(targetId) else null
++        val next = if (explicitTarget != null && explicitTarget.isShown && explicitTarget.isEnabled) explicitTarget else focusSearch(direction)
++        return next != null && next !== this && next.isShown && next.isEnabled && next.requestFocus()
++    }
++
+     @Composable
+     private fun ActionRow() {
+         val specs = actions()
+@@ -333,16 +437,42 @@ class JetStreamVodDetailView @JvmOverloads constructor(
                  if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                  when (event.key) {
                      Key.DirectionLeft -> {
 -                        if (index <= 1 || specs.subList(1, index).none { it.enabled }) {
-+                        if (index == 0 || specs.subList(0, index).none { it.enabled }) {
++                        val previous = (index - 1 downTo 0).firstOrNull { specs[it].enabled }
++                        if (previous != null) {
++                            requesters[previous].requestFocus()
++                            true
++                        } else if (compactMode) {
++                            moveViewFocus(View.FOCUS_LEFT)
++                            true
++                        } else {
                              listener?.onFocusVideo()
                              true
++                        }
++                    }
++                    Key.DirectionRight -> {
++                        val next = ((index + 1) until specs.size).firstOrNull { specs[it].enabled }
++                        if (next != null) {
++                            requesters[next].requestFocus()
++                            true
++                        } else if (compactMode) {
++                            if (!moveViewFocus(View.FOCUS_RIGHT)) listener?.onFocusList()
++                            true
++                        } else false
++                    }
++                    Key.DirectionUp -> {
++                        if (compactMode) {
++                            if (!moveViewFocus(View.FOCUS_UP)) listener?.onFocusVideo()
++                            true
                          } else false
                      }
                      Key.DirectionDown -> {
 -                        if (index > 0) {
--                            listener?.onFocusList()
--                            true
++                        if (compactMode) {
++                            moveViewFocus(View.FOCUS_DOWN)
++                            true
++                        } else {
+                             listener?.onFocusList()
+                             true
 -                        } else false
-+                        listener?.onFocusList()
-+                        true
++                        }
                      }
                      else -> false
                  }
-@@ -368,18 +455,13 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -368,18 +498,13 @@ class JetStreamVodDetailView @JvmOverloads constructor(
                  // Keep normal outlines and scaled corners inside the View host throughout
                  // the focus animation, including the lower row's bottom border.
                  val horizontalGutter = maxOf(6.dp, maxWidth * ((DETAIL_ACTION_FOCUSED_SCALE - 1f) / 2f) + 3.dp)
@@ -2003,7 +2094,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
                          }
                      }
                  }
-@@ -389,27 +471,18 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -389,27 +514,18 @@ class JetStreamVodDetailView @JvmOverloads constructor(
  
      @Composable
      private fun ActionButton(spec: ActionSpec, modifier: Modifier, onClick: () -> Unit) {
@@ -2038,7 +2129,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
      }
  
      @Composable
-@@ -429,7 +502,7 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -429,7 +545,7 @@ class JetStreamVodDetailView @JvmOverloads constructor(
                  text = spec.label,
                  modifier = Modifier.weight(1f, fill = false),
                  style = MaterialTheme.typography.labelLarge.copy(
@@ -2047,7 +2138,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
                      lineHeight = 20.sp,
                      platformStyle = PlatformTextStyle(includeFontPadding = false)
                  ),
-@@ -450,7 +523,6 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -450,7 +566,6 @@ class JetStreamVodDetailView @JvmOverloads constructor(
          val spec = actions().firstOrNull { it.action == action } ?: return
          if (!spec.enabled) return
          when (spec.action) {
@@ -2055,7 +2146,7 @@ index 94673697dd6773fe1842f5cd6cc75d535f1921eb..7cb41c9a7fc889541f96d01ec5fda706
              DetailAction.SUMMARY -> listener?.onSummary()
              DetailAction.KEEP -> listener?.onKeep()
              DetailAction.CHANGE -> listener?.onChange()
-@@ -459,7 +531,6 @@ class JetStreamVodDetailView @JvmOverloads constructor(
+@@ -459,7 +574,6 @@ class JetStreamVodDetailView @JvmOverloads constructor(
  
      private fun actions(): List<ActionSpec> {
          return listOf(
@@ -3940,7 +4031,7 @@ index 7d962935b58c24adac71b2fc9e3d5adab85e0439..eb82ded467f638a33cb9d77202f9c91f
      }
  
 diff --git a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodHistoryPolicy.java b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodHistoryPolicy.java
-index f4b0097638c61bc18622d5ccf2f5806158520a14..3002c72374680db2b119ba34184b940c6a4dba11 100644
+index f4b0097638c61bc18622d5ccf2f5806158520a14..50be06e69b43eaadcc1d4282a9333dffec0a7013 100644
 --- a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodHistoryPolicy.java
 +++ b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodHistoryPolicy.java
 @@ -13,6 +13,7 @@ import com.fongmi.android.tv.db.AppDatabase;
@@ -3951,17 +4042,31 @@ index f4b0097638c61bc18622d5ccf2f5806158520a14..3002c72374680db2b119ba34184b940c
  import com.fongmi.android.tv.utils.Task;
  
  import java.util.concurrent.TimeUnit;
-@@ -69,6 +70,9 @@ public class VodHistoryPolicy {
+@@ -69,10 +70,19 @@ public class VodHistoryPolicy {
      }
  
      public void save(History history, boolean exit) {
+-        if (history != null && history.canSave() && !Setting.isIncognito()) Task.execute(() -> {
+-            history.merge().save();
+-            if (exit) RefreshEvent.history();
+-        });
 +        if (history != null) CinemaResumeTrace.log("save exit=" + exit + " canSave=" + history.canSave()
 +                + " incognito=" + Setting.isIncognito() + " pos=" + history.getPosition() + " dur=" + history.getDuration()
 +                + " remarks=" + CinemaResumeTrace.brief(history.getVodRemarks()) + " url=" + CinemaResumeTrace.brief(history.getEpisodeUrl()));
-         if (history != null && history.canSave() && !Setting.isIncognito()) Task.execute(() -> {
-             history.merge().save();
-             if (exit) RefreshEvent.history();
-@@ -85,6 +89,8 @@ public class VodHistoryPolicy {
++        if (history != null && history.canSave() && !Setting.isIncognito()) {
++            Task.execute(() -> {
++                history.merge().save();
++                if (exit) RefreshEvent.history();
++            });
++        } else if (exit) {
++            // Even when the last switched episode failed before playing (canSave == false),
++            // earlier episodes in this session may have updated the DB via sync().
++            Task.execute(RefreshEvent::history);
++        }
+     }
+ 
+     public void sync(History history) {
+@@ -85,6 +95,8 @@ public class VodHistoryPolicy {
  
      public void updateEpisode(History history, Flag flag, Episode episode, boolean matchId) {
          if (history == null || flag == null || episode == null) return;
@@ -3970,7 +4075,7 @@ index f4b0097638c61bc18622d5ccf2f5806158520a14..3002c72374680db2b119ba34184b940c
          boolean match = matchId ? episode.getUrl().equals(history.getEpisodeUrl()) : episode.matchesName(history.getEpisode());
          if (!match) {
              history.setPosition(C.TIME_UNSET);
-@@ -94,6 +100,13 @@ public class VodHistoryPolicy {
+@@ -94,6 +106,13 @@ public class VodHistoryPolicy {
          history.setVodRemarks(episode.getName());
          history.setEpisodeUrl(episode.getUrl());
          history.setEpisodeLabelGenerated(episode.isGeneratedLabel());
@@ -3984,7 +4089,7 @@ index f4b0097638c61bc18622d5ccf2f5806158520a14..3002c72374680db2b119ba34184b940c
      }
  
      public void updateTime(History history, long time, long position, long duration) {
-@@ -121,6 +134,9 @@ public class VodHistoryPolicy {
+@@ -121,6 +140,9 @@ public class VodHistoryPolicy {
          if (history == null) return C.TIME_UNSET;
          LegacySkipMigration.clearBoundaries(history);
          long position = Math.max(history.getOpening(), history.getPosition());
@@ -3995,7 +4100,7 @@ index f4b0097638c61bc18622d5ccf2f5806158520a14..3002c72374680db2b119ba34184b940c
      }
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
-index 2630565a1e845bdde107a260794ab634740f771f..82f43c4f8c904f0a51b9e5ab3ef73d2298a368e2 100644
+index 2630565a1e845bdde107a260794ab634740f771f..5b7ef0321f9ad4b72321b0c81e66a839393abc09 100644
 --- a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
 +++ b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
 @@ -10,17 +10,22 @@ import com.fongmi.android.tv.bean.History;
@@ -4082,7 +4187,15 @@ index 2630565a1e845bdde107a260794ab634740f771f..82f43c4f8c904f0a51b9e5ab3ef73d22
      }
  
      public void selectSource(Vod item) {
-@@ -396,11 +421,11 @@ public class VodPlaybackController {
+@@ -239,6 +264,7 @@ public class VodPlaybackController {
+     }
+ 
+     public void playbackError(String msg) {
++        CinemaEventLog.event("play", "error", "msg=" + msg);
+         stopCommunitySkip();
+         if (state.getMedia() != null && SourceSelectionSetting.getMode() == SourceSelectionMode.SMART) reliability.recordFailure(state.getMedia());
+         host.resetPlaybackForError(msg);
+@@ -396,11 +422,11 @@ public class VodPlaybackController {
      }
  
      public void setOpening(long opening) {
@@ -4095,7 +4208,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..82f43c4f8c904f0a51b9e5ab3ef73d22
      }
  
      public void setEnding(long ending) {
-@@ -452,17 +477,33 @@ public class VodPlaybackController {
+@@ -452,17 +478,33 @@ public class VodPlaybackController {
          requestedEpisodeMissing = false;
          item.checkPic(host.getVodPic());
          item.checkName(host.getVodName());
@@ -4129,7 +4242,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..82f43c4f8c904f0a51b9e5ab3ef73d22
          if (!host.getVodPlayId().isEmpty()) {
              SmartSourceSelector.FlagSelection selection = SmartSourceSelector.selectExplicitEpisode(item,
                      host.getVodPlayId(), state.getHistory().getVodFlag());
-@@ -506,6 +547,9 @@ public class VodPlaybackController {
+@@ -506,6 +548,9 @@ public class VodPlaybackController {
      }
  
      private void requestPlayer(Flag flag, Episode episode) {
@@ -4139,7 +4252,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..82f43c4f8c904f0a51b9e5ab3ef73d22
          historyPolicy.updateEpisode(state.getHistory(), flag, episode);
          VodPlayRequest request = VodPlayRequest.create(host.getVodKey(), flag, episode);
          state.setPendingRequest(request);
-@@ -524,12 +568,27 @@ public class VodPlaybackController {
+@@ -524,12 +569,27 @@ public class VodPlaybackController {
                  : EpisodeTarget.of(history.getEpisode(), state.getMediaSeason());
          Episode episode = target == null ? null : SmartSourceSelector.findEpisode(flag, target, state.getMediaSeason());
          if (episode == null && target != null && target.isUnnumbered()) episode = flag.find(history.getVodRemarks(), host.getVodMark().isEmpty());
@@ -4167,7 +4280,7 @@ index 2630565a1e845bdde107a260794ab634740f771f..82f43c4f8c904f0a51b9e5ab3ef73d22
      private void mergeFlag(Flag activated, Flag item) {
          Flag target = findFlag(item);
          if (target == null) {
-@@ -564,4 +623,22 @@ public class VodPlaybackController {
+@@ -564,4 +624,22 @@ public class VodPlaybackController {
          int current = state.getFlag().getPosition();
          return EpisodeNavigator.relative(episodes, current, offset);
      }
@@ -4351,7 +4464,7 @@ index 61bef92339552c316cc783acbe9690c698c28db9..32276817fb67ccf2c0469dd7ee4f626b
      // English tags must be separate words: stripping 'IT', 'Dark' or the 'x' in Matrix corrupts titles.
      private static final Pattern NOISE = Pattern.compile("(?i)(?<![a-z0-9])(?:4k|8k|16k|2160p|1080p|720p|480p|uhd|hdr10?\\+?|dolby|blu[ .-]?ray|web[ .-]?dl)(?![a-z0-9])|中文字幕|中字|国语|粤语|高清|超清|蓝光|完结|全集|全\\d+集|无删减|纯净版|修复版|导演剪辑版");
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
-index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c620b3d8ec6 100644
+index 16c645264842b242524a12d2cb13fa7df2d93550..cb0a1a2a705b4b591d6c2b8c5bbbe7b356b97c08 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 @@ -26,6 +26,7 @@ import androidx.media3.common.MediaItem;
@@ -4362,15 +4475,17 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
  import androidx.media3.exoplayer.drm.FrameworkMediaDrm;
  import androidx.media3.session.MediaController;
  import androidx.media3.session.SessionToken;
-@@ -37,7 +38,6 @@ import androidx.media3.ui.danmaku.DanmakuConfig;
+@@ -37,8 +38,8 @@ import androidx.media3.ui.danmaku.DanmakuConfig;
  
  import com.fongmi.android.tv.R;
  import com.fongmi.android.tv.App;
 -import com.fongmi.android.tv.ai.subtitle.AiSubtitleRuntime;
  import com.fongmi.android.tv.bean.Result;
++import com.fongmi.android.tv.monitoring.CinemaEventLog;
  import com.fongmi.android.tv.player.PlayerManager;
  import com.fongmi.android.tv.player.LiveDanmaku;
-@@ -48,6 +48,7 @@ import com.fongmi.android.tv.setting.DanmakuSetting;
+ import com.fongmi.android.tv.player.media.PlaySpec;
+@@ -48,6 +49,7 @@ import com.fongmi.android.tv.setting.DanmakuSetting;
  import com.fongmi.android.tv.setting.PlayerSetting;
  import com.fongmi.android.tv.ui.base.BaseActivity;
  import com.fongmi.android.tv.utils.MpvLogCollector;
@@ -4378,7 +4493,7 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
  import com.fongmi.android.tv.utils.ResUtil;
  import com.fongmi.android.tv.utils.Util;
  import com.github.catvod.net.OkHttp;
-@@ -71,7 +72,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -71,7 +73,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      private boolean audioOnly;
      private boolean scrubbing;
      private boolean redirect;
@@ -4386,7 +4501,7 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
      private long localPlaybackRequest = -1;
      private boolean bound;
      private boolean stop;
-@@ -121,11 +121,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -121,11 +122,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          return mService.player();
      }
  
@@ -4398,7 +4513,7 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
      protected boolean isRedirect() {
          return redirect;
      }
-@@ -196,15 +191,25 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -196,15 +192,25 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      }
  
      public boolean isDebugViewVisible() {
@@ -4427,7 +4542,21 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
      }
  
      public void chooseOtherPlayer(CharSequence title) {
-@@ -596,7 +601,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -345,10 +351,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+         if (!isBindingOwner() || isFinishing() || isDestroyed()) return;
+         MpvLogCollector.log("PlaybackActivity", "startPlayer: key=" + key + ", resultKey=" + result.getKey() + ", flag=" + result.getFlag() + ", useParse=" + useParse + ", parse=" + result.getParse() + ", format=" + result.getFormat() + ", realUrl=" + result.getRealUrl());
+         if (result.getDrm() != null && !FrameworkMediaDrm.isCryptoSchemeSupported(result.getDrm().getUUID())) {
++            CinemaEventLog.event("play", "error", "drm");
+             onError(ResUtil.getString(R.string.error_play_drm));
+         } else if (result.hasMsg()) {
++            CinemaEventLog.event("play", "error", "source " + result.getMsg());
+             onError(result.getMsg());
+         } else if (result.getRealUrl().isEmpty()) {
++            CinemaEventLog.event("play", "error", "empty_url flag=" + result.getFlag());
+             onError(ResUtil.getString(R.string.error_play_url));
+         } else if (result.needParse() || useParse) {
+             updateNavigationKey();
+@@ -596,7 +605,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
  
      private void configurePlayerView() {
          PlayerView playerView = getPlayerView();
@@ -4435,7 +4564,7 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
          playerView.setRender(getPlaybackRender());
          playerView.setDanmakuOkHttpClient(OkHttp.player());
          playerView.setDanmakuEnabled(DanmakuSetting.isShow());
-@@ -655,7 +659,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -655,7 +663,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      }
  
      private void detach() {
@@ -4443,7 +4572,7 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
          releaseController();
          releaseBinding();
      }
-@@ -710,7 +713,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -710,7 +717,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          @Override
          public void onTracksChanged() {
              if (isOwner()) {
@@ -4451,7 +4580,7 @@ index 16c645264842b242524a12d2cb13fa7df2d93550..9be0fec790879289ab64eab0e56d0c62
                  PlaybackActivity.this.onTracksChanged();
              }
          }
-@@ -773,7 +775,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -773,7 +779,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          if (!isNativePlaybackCurrent()) return;
          if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED)) updateKeyIncrement();
          if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
@@ -5916,3 +6045,431 @@ index b646583c1318023c47b3b71a360516f6d11ec7d3..9bcd6cdfe39ba940928d77fbae125bd0
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/com/fongmi/android/tv/api/rex/RexNowClient.java b/app/src/main/java/com/fongmi/android/tv/api/rex/RexNowClient.java
+index 11a71364fbe74151154a70dadb20cd429796c42e..917bafec17b7fa53fd64b510d7e51c96fc5cc950 100644
+--- a/app/src/main/java/com/fongmi/android/tv/api/rex/RexNowClient.java
++++ b/app/src/main/java/com/fongmi/android/tv/api/rex/RexNowClient.java
+@@ -60,14 +60,20 @@ public final class RexNowClient {
+         void onError(Exception e);
+     }
+ 
+-    private interface BodyListener {
++    interface BodyListener {
+ 
+         void onBody(String body);
+ 
+         void onError(Exception e);
+     }
+ 
++    private static final long MANIFEST_CACHE_TTL = 30 * 60 * 1000L;
+     private static final TaggedCalls PENDING = new TaggedCalls();
++    private static final Object MANIFEST_LOCK = new Object();
++    private static String regionalManifestUrl;
++    private static String regionalManifestBody;
++    private static long regionalManifestTime;
++    private static ManifestFlight regionalManifestFlight;
+ 
+     private RexNowClient() {
+     }
+@@ -76,7 +82,7 @@ public final class RexNowClient {
+ 
+     /** regional-tv：manifest 日期 → 逐日回退 → 空/不足时 western 补足（去重）。 */
+     public static void fetchRegional(String region, String category, @Nullable Object tag, ItemsListener listener) {
+-        get(ROOT + "/regional-tv/latest.json", tag, new BodyListener() {
++        fetchRegionalManifest(ROOT + "/regional-tv/latest.json", tag, new BodyListener() {
+             @Override
+             public void onBody(String body) {
+                 List<String> dates = dates(manifestDate(body));
+@@ -171,6 +177,126 @@ public final class RexNowClient {
+     /** 取消某个 tag 的全部在途请求。 */
+     public static void cancel(@Nullable Object tag) {
+         PENDING.cancel(tag);
++        if (tag == null) return;
++        Call toCancel = null;
++        synchronized (MANIFEST_LOCK) {
++            if (regionalManifestFlight != null) {
++                boolean hasRemaining = false;
++                for (ManifestWaiter waiter : regionalManifestFlight.waiters) {
++                    if (tag.equals(waiter.tag)) waiter.cancelled = true;
++                    else if (!waiter.cancelled) hasRemaining = true;
++                }
++                if (!hasRemaining) {
++                    toCancel = regionalManifestFlight.call;
++                    regionalManifestFlight = null;
++                }
++            }
++        }
++        if (toCancel != null) toCancel.cancel();
++    }
++
++    static void clearCache() {
++        Call toCancel;
++        synchronized (MANIFEST_LOCK) {
++            regionalManifestUrl = null;
++            regionalManifestBody = null;
++            regionalManifestTime = 0L;
++            toCancel = regionalManifestFlight == null ? null : regionalManifestFlight.call;
++            if (regionalManifestFlight != null) {
++                for (ManifestWaiter waiter : regionalManifestFlight.waiters) waiter.cancelled = true;
++            }
++            regionalManifestFlight = null;
++        }
++        if (toCancel != null) toCancel.cancel();
++    }
++
++    static void fetchRegionalManifest(String url, @Nullable Object tag, BodyListener listener) {
++        ManifestFlight toStart;
++        synchronized (MANIFEST_LOCK) {
++            long now = System.currentTimeMillis();
++            if (regionalManifestBody != null && url.equals(regionalManifestUrl) && now - regionalManifestTime < MANIFEST_CACHE_TTL) {
++                String cached = regionalManifestBody;
++                post(() -> listener.onBody(cached));
++                return;
++            }
++            if (regionalManifestFlight != null && url.equals(regionalManifestFlight.url)) {
++                regionalManifestFlight.waiters.add(new ManifestWaiter(tag, listener));
++                return;
++            }
++            ManifestFlight created = new ManifestFlight(url);
++            created.waiters.add(new ManifestWaiter(tag, listener));
++            created.call = OkHttp.client().newCall(new Request.Builder().url(url).build());
++            regionalManifestFlight = created;
++            toStart = created;
++        }
++        final ManifestFlight flight = toStart;
++        flight.call.enqueue(new Callback() {
++            @Override
++            public void onFailure(@NonNull Call call, @NonNull IOException e) {
++                List<ManifestWaiter> waiters = finishManifest(flight, null);
++                if (call.isCanceled()) return;
++                for (ManifestWaiter waiter : waiters) {
++                    if (!waiter.cancelled) post(() -> { if (!waiter.cancelled) waiter.listener.onError(e); });
++                }
++            }
++
++            @Override
++            public void onResponse(@NonNull Call call, @NonNull Response response) {
++                String body = null;
++                Exception error = null;
++                try (Response resp = response) {
++                    if (!resp.isSuccessful() || resp.body() == null) throw new IOException("Rex feed failed: HTTP " + resp.code());
++                    body = resp.body().string();
++                } catch (Exception e) {
++                    error = e;
++                }
++                List<ManifestWaiter> waiters = finishManifest(flight, body);
++                if (body != null) {
++                    String resolved = body;
++                    for (ManifestWaiter waiter : waiters) {
++                        if (!waiter.cancelled) post(() -> { if (!waiter.cancelled) waiter.listener.onBody(resolved); });
++                    }
++                } else if (!call.isCanceled()) {
++                    Exception failure = error != null ? error : new IOException("Rex feed failed");
++                    for (ManifestWaiter waiter : waiters) {
++                        if (!waiter.cancelled) post(() -> { if (!waiter.cancelled) waiter.listener.onError(failure); });
++                    }
++                }
++            }
++        });
++    }
++
++    private static List<ManifestWaiter> finishManifest(ManifestFlight flight, @Nullable String body) {
++        synchronized (MANIFEST_LOCK) {
++            if (regionalManifestFlight == flight) regionalManifestFlight = null;
++            if (body != null) {
++                regionalManifestUrl = flight.url;
++                regionalManifestBody = body;
++                regionalManifestTime = System.currentTimeMillis();
++            }
++            return new ArrayList<>(flight.waiters);
++        }
++    }
++
++    private static final class ManifestFlight {
++        private final String url;
++        private final List<ManifestWaiter> waiters = new ArrayList<>();
++        private Call call;
++
++        private ManifestFlight(String url) {
++            this.url = url;
++        }
++    }
++
++    private static final class ManifestWaiter {
++        @Nullable private final Object tag;
++        private final BodyListener listener;
++        private volatile boolean cancelled;
++
++        private ManifestWaiter(@Nullable Object tag, BodyListener listener) {
++            this.tag = tag;
++            this.listener = listener;
++        }
+     }
+ 
+     private static void fetchRegionFeed(String region, String category, List<String> dates, int index, @Nullable Object tag, ItemsListener listener) {
+diff --git a/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java b/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java
+index a8a65fe967cc31ab227c4a6fb145832d5c93fe06..0aa2e3726f85cf2e8bc9ef273054ab4923036977 100644
+--- a/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java
++++ b/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java
+@@ -47,6 +47,7 @@ public class DiscoverApi {
+     private static final String DOUBAN_PIC_SUFFIX = "@Referer=https://movie.douban.com/@User-Agent=Mozilla/5.0";
+     private static final long CACHE_TTL = 30 * 60 * 1000L;
+     private static final Map<Row, CacheEntry> CACHE = new ConcurrentHashMap<>();
++    private static final Map<Row, InFlightFetch> IN_FLIGHT = new java.util.HashMap<>();
+     private static final Map<String, DoubanDetail> DOUBAN_DETAIL_CACHE = new ConcurrentHashMap<>();
+     private static final Map<String, DiscoverMediaKey> DOUBAN_MATCH_CACHE = new ConcurrentHashMap<>();
+     private static final Pattern YEAR = Pattern.compile("(?:19|20)\\d{2}");
+@@ -106,7 +107,8 @@ public class DiscoverApi {
+     public static void fetch(Row row, @Nullable String tmdbApiKey, Object tag, Listener listener) {
+         CacheEntry entry = CACHE.get(row);
+         if (entry != null && !entry.expired()) {
+-            post(() -> listener.onSuccess(row, entry.copy()));
++            List<Vod> cached = entry.copy();
++            post(() -> listener.onSuccess(row, cached));
+             return;
+         }
+         HttpUrl url = buildUrl(row, tmdbApiKey);
+@@ -114,36 +116,123 @@ public class DiscoverApi {
+             post(() -> listener.onError(row, new IOException("Discover url unavailable")));
+             return;
+         }
+-        newCall(row, url, tag).enqueue(new Callback() {
++        InFlightFetch toStart;
++        synchronized (IN_FLIGHT) {
++            CacheEntry lockedEntry = CACHE.get(row);
++            if (lockedEntry != null && !lockedEntry.expired()) {
++                List<Vod> cached = lockedEntry.copy();
++                post(() -> listener.onSuccess(row, cached));
++                return;
++            }
++            InFlightFetch existing = IN_FLIGHT.get(row);
++            if (existing != null && existing.url.equals(url)) {
++                existing.waiters.add(new FetchWaiter(tag, listener));
++                return;
++            }
++            InFlightFetch created = new InFlightFetch(row, url);
++            created.waiters.add(new FetchWaiter(tag, listener));
++            created.call = newCall(row, url, new Object());
++            IN_FLIGHT.put(row, created);
++            toStart = created;
++        }
++        final InFlightFetch flight = toStart;
++        flight.call.enqueue(new Callback() {
+             @Override
+             public void onFailure(@NonNull Call call, @NonNull IOException e) {
+-                if (!call.isCanceled()) post(() -> listener.onError(row, e));
++                List<FetchWaiter> waiters = finishInFlight(flight, null);
++                if (call.isCanceled()) return;
++                for (FetchWaiter waiter : waiters) {
++                    if (!waiter.cancelled) post(() -> { if (!waiter.cancelled) waiter.listener.onError(row, e); });
++                }
+             }
+ 
+             @Override
+             public void onResponse(@NonNull Call call, @NonNull Response response) {
++                List<Vod> items = null;
++                Exception error = null;
+                 try (Response resp = response) {
+                     if (!resp.isSuccessful() || resp.body() == null) throw new IOException("Discover failed: HTTP " + resp.code());
+-                    List<Vod> items = isDouban(row) ? parseDoubanSubjects(resp.body().string(), rowMediaType(row)) : parseTmdbResults(resp.body().string(), rowMediaType(row));
+-                    if (!items.isEmpty()) CACHE.put(row, new CacheEntry(items));
+-                    post(() -> listener.onSuccess(row, new ArrayList<>(items)));
++                    String body = resp.body().string();
++                    items = isDouban(row) ? parseDoubanSubjects(body, rowMediaType(row)) : parseTmdbResults(body, rowMediaType(row));
+                 } catch (Exception e) {
+-                    post(() -> listener.onError(row, e));
++                    error = e;
++                }
++                List<FetchWaiter> waiters = finishInFlight(flight, items);
++                if (items != null) {
++                    List<Vod> resolved = items;
++                    for (FetchWaiter waiter : waiters) {
++                        if (!waiter.cancelled) post(() -> { if (!waiter.cancelled) waiter.listener.onSuccess(row, new ArrayList<>(resolved)); });
++                    }
++                } else if (!call.isCanceled()) {
++                    Exception failure = error != null ? error : new IOException("Discover failed");
++                    for (FetchWaiter waiter : waiters) {
++                        if (!waiter.cancelled) post(() -> { if (!waiter.cancelled) waiter.listener.onError(row, failure); });
++                    }
+                 }
+             }
+         });
+     }
+ 
++    private static List<FetchWaiter> finishInFlight(InFlightFetch flight, @Nullable List<Vod> items) {
++        synchronized (IN_FLIGHT) {
++            if (IN_FLIGHT.get(flight.row) == flight) IN_FLIGHT.remove(flight.row);
++            if (items != null && !items.isEmpty()) CACHE.put(flight.row, new CacheEntry(items));
++            return new ArrayList<>(flight.waiters);
++        }
++    }
++
+     public static void cancel() {
+-        OkHttp.cancel(TAG);
++        cancel(TAG);
+     }
+ 
+     public static void cancel(Object tag) {
+         TmdbNetwork.cancel(tag);
++        if (tag == null) return;
++        List<Call> toCancel = new ArrayList<>();
++        synchronized (IN_FLIGHT) {
++            java.util.Iterator<Map.Entry<Row, InFlightFetch>> iterator = IN_FLIGHT.entrySet().iterator();
++            while (iterator.hasNext()) {
++                InFlightFetch flight = iterator.next().getValue();
++                boolean hasRemaining = false;
++                for (FetchWaiter waiter : flight.waiters) {
++                    if (tag.equals(waiter.tag)) waiter.cancelled = true;
++                    else if (!waiter.cancelled) hasRemaining = true;
++                }
++                if (!hasRemaining) {
++                    iterator.remove();
++                    if (flight.call != null) toCancel.add(flight.call);
++                }
++            }
++        }
++        for (Call call : toCancel) call.cancel();
+     }
+ 
+     public static void clearTmdbCache() {
+         for (Row row : Row.values()) if (!isDouban(row)) CACHE.remove(row);
++        com.fongmi.android.tv.utils.TmdbSearchCache.clear();
++    }
++
++    private static final class InFlightFetch {
++        private final Row row;
++        private final HttpUrl url;
++        private final List<FetchWaiter> waiters = new ArrayList<>();
++        private Call call;
++
++        private InFlightFetch(Row row, HttpUrl url) {
++            this.row = row;
++            this.url = url;
++        }
++    }
++
++    private static final class FetchWaiter {
++        @Nullable private final Object tag;
++        private final Listener listener;
++        private volatile boolean cancelled;
++
++        private FetchWaiter(@Nullable Object tag, Listener listener) {
++            this.tag = tag;
++            this.listener = listener;
++        }
+     }
+ 
+     private static boolean isDouban(Row row) {
+diff --git a/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java b/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java
+index 1210498bb7c88e57dc63820b0f1e125b5ba66b53..0786f2366101bd5e3d1199d10ba96079cf158b61 100644
+--- a/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java
++++ b/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java
+@@ -129,21 +129,20 @@ public final class TmdbLogoHelper {
+ 
+     private static void search(String apiKey, MediaType type, String title, String year, SearchCallback callback) {
+         HttpUrl url = buildSearchUrl(apiKey, type, title, year);
+-        TmdbNetwork.newCall(new okhttp3.Request.Builder().url(url).build()).enqueue(new Callback() {
++        TmdbSearchCache.fetch(url, null, new TmdbSearchCache.Listener() {
+             @Override
+-            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+-                post(() -> callback.onError(e));
+-            }
+-
+-            @Override
+-            public void onResponse(@NonNull Call call, @NonNull Response response) {
+-                try (Response resp = response) {
+-                    if (!resp.isSuccessful() || resp.body() == null) throw new IOException("TMDB search failed: HTTP " + resp.code());
+-                    callback.onFound(parseFirstResult(resp.body().string()));
++            public void onBody(@NonNull String body) {
++                try {
++                    callback.onFound(parseFirstResult(body));
+                 } catch (Exception e) {
+                     post(() -> callback.onError(e));
+                 }
+             }
++
++            @Override
++            public void onError(@NonNull Exception error) {
++                post(() -> callback.onError(error));
++            }
+         });
+     }
+ 
+diff --git a/app/src/main/java/com/fongmi/android/tv/utils/MediaRatingHelper.java b/app/src/main/java/com/fongmi/android/tv/utils/MediaRatingHelper.java
+index ae5fb4ad5f6dd3f3b5964fedbffcce672b987907..922dc77bbaaac06dc5d59740ef43cdf912d308f7 100644
+--- a/app/src/main/java/com/fongmi/android/tv/utils/MediaRatingHelper.java
++++ b/app/src/main/java/com/fongmi/android/tv/utils/MediaRatingHelper.java
+@@ -91,6 +91,7 @@ public final class MediaRatingHelper {
+     }
+ 
+     public static void cancel() {
++        TmdbSearchCache.cancel(TAG);
+         OkHttp.cancel(TAG);
+     }
+ 
+@@ -115,21 +116,20 @@ public final class MediaRatingHelper {
+             callback.onFound(null);
+             return;
+         }
+-        TmdbNetwork.newCall(new okhttp3.Request.Builder().url(url).tag(TAG).build()).enqueue(new Callback() {
++        TmdbSearchCache.fetch(url, TAG, new TmdbSearchCache.Listener() {
+             @Override
+-            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+-                if (!call.isCanceled()) callback.onError(e);
+-            }
+-
+-            @Override
+-            public void onResponse(@NonNull Call call, @NonNull Response response) {
+-                try (Response resp = response) {
+-                    if (!resp.isSuccessful() || resp.body() == null) throw new IOException("TMDB rating failed: HTTP " + resp.code());
+-                    callback.onFound(parseTmdbRating(resp.body().string()));
++            public void onBody(@NonNull String body) {
++                try {
++                    callback.onFound(parseTmdbRating(body));
+                 } catch (Exception e) {
+                     callback.onError(e);
+                 }
+             }
++
++            @Override
++            public void onError(@NonNull Exception error) {
++                callback.onError(error);
++            }
+         });
+     }
+ 
+diff --git a/app/src/main/java/com/fongmi/android/tv/bean/History.java b/app/src/main/java/com/fongmi/android/tv/bean/History.java
+index d28fe30905dc00b663c9081a5307da3e8b1d18ab..efa9acaa73fe41d53b45396e25283321b9aff70f 100644
+--- a/app/src/main/java/com/fongmi/android/tv/bean/History.java
++++ b/app/src/main/java/com/fongmi/android/tv/bean/History.java
+@@ -470,6 +470,12 @@ public class History implements Diffable<History> {
+ 
+     @Override
+     public boolean isSameContent(History other) {
+-        return getVodName().equals(other.getVodName()) && getVodPic().equals(other.getVodPic()) && getCreateTime() == other.getCreateTime();
++        return Objects.equals(getVodName(), other.getVodName())
++                && Objects.equals(getVodPic(), other.getVodPic())
++                && Objects.equals(getVodRemarks(), other.getVodRemarks())
++                && Objects.equals(getVodFlag(), other.getVodFlag())
++                && getPosition() == other.getPosition()
++                && getDuration() == other.getDuration()
++                && getCreateTime() == other.getCreateTime();
+     }
+ }
+diff --git a/catvod/src/main/java/com/github/catvod/bean/Proxy.java b/catvod/src/main/java/com/github/catvod/bean/Proxy.java
+index 25c76320b668c2b1f78a5d1d8184eb7d666b087b..3511e3411fd0673934e8507eaa3668f3acaff6fe 100644
+--- a/catvod/src/main/java/com/github/catvod/bean/Proxy.java
++++ b/catvod/src/main/java/com/github/catvod/bean/Proxy.java
+@@ -23,9 +23,9 @@ public class Proxy implements Comparable<Proxy> {
+     @SerializedName("urls")
+     private List<String> urls;
+ 
+-    private List<java.net.Proxy> proxies;
+-    private List<Uri> uris;
+-    private boolean wildcard;
++    private transient List<java.net.Proxy> proxies;
++    private transient List<Uri> uris;
++    private transient boolean wildcard;
+ 
+     public static List<Proxy> arrayFrom(JsonElement element) {
+         try {
