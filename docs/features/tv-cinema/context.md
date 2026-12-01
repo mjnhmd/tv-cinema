@@ -421,6 +421,31 @@
 - Next step: awaiting 小帅's explicit consent to `git commit`, `git push`, and publish `0.2.0` (`version_code=219169114` or auto clock code).
 - Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) D-pad navigation in Media Library / Airing Calendar, Room v38→v39 upgrade over real existing user data, and live playback acceptance after installing `0.2.0`.
 
+## Implemented — `0.2.1` Search scroll jump-to-top, TMDB proxy empty-key, and playback screensaver fixes — 2026-12-02
+- User report from Xiaomi TV (`MiTV-MFTP0`, Android 9 / API 28, `1920x1080@2.0`, `0.2.0/219169114`) + NAS sink logs (`20261201.log`, `20261202.log`):
+  1. Media Library search results page (`LibrarySearchActivity`) jumped back to the top when scrolling down.
+  2. System screensaver popped up twice during active video playback (`2026-12-01 23:18:05` and `2026-12-02 01:21:58`, each ~240s after resuming playback).
+  3. Bonus defect found in logs: `0.2.0` release builds omit `TMDB_API_KEY`, causing `TmdbLibraryApi` / `DiscoverApi` / `DiscoverQuery` to fail fast even when using the default key-injecting proxy (`t.coolmarket.eu.org`), breaking Media Library search works, detail metadata/seasons, and Airing Calendar.
+- Root causes & fixes:
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/custom/PosterTitleMarquee.java`: `onGlobalFocusChanged` unconditionally called `title.requestLayout()`, bubbling up to `RecyclerView.onLayoutChildren()` while a newly focused offscreen card was still awaiting `smoothScrollBy()`; `GridLayoutManager` scrapped the focused card, resetting focus to the window's first focusable view (`app:id/filter`). Deferred layout-mutating marquee restore/activation while an enclosing `RecyclerView` is scrolling (`getScrollState() != SCROLL_STATE_IDLE`) or its `focusedChild` lies outside the padded viewport, and avoided redundant `requestLayout()` when already measured in non-marquee mode.
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibrarySearchActivity.java`:
+    - Replaced `grid.findFirstCompletelyVisibleItemPosition()` on toolbar `DPAD_DOWN` (which returned `-1` on 1080p because 312dp tall cards' 18dp `bottomMargin` exceeded `endAfterPadding`, teleporting focus back to row 1) with `firstVisibleResultPosition()` preferring first non-header child contained within padded bounds, falling back to visible / `findFirstVisibleItemPosition()` / `firstCardPosition()`.
+    - Added `SearchGridLayoutManager` overriding `onFocusSearchFailed` for `FOCUS_DOWN`/`FOCUS_UP` to work around AndroidX `GridLayoutManager` (`recyclerview:1.4.0`) passing child view indices instead of adapter positions to `getSpanGroupIndex()`, restoring column alignment across full-span header/folder rows.
+  - `app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java`, `DiscoverApi.java`, `DiscoverQuery.java`: aligned with `RexTmdbClient` so only `TmdbEndpoint.isDirect()` requires a non-empty `apiKey`; default/custom proxy mode omits empty `api_key` and sends requests normally.
+  - `app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java` & `app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java`: removed `isPlaying = player().getPlayer().isPlaying()` overwrite in `onIsPlayingChanged(boolean)` so `MediaController` optimistic `play()`/`pause()` callbacks (whose follow-up update is suppressed by `MediaController` once `ExoPlayer` catches up) correctly add/clear `FLAG_KEEP_SCREEN_ON` and immediately sync JetStream play/pause UI; also synced `FLAG_KEEP_SCREEN_ON` in `onPlaybackStateChanged` via `shouldKeepScreenOn(isPlaying, state)` with null-window guard.
+- Patch & overlay sync:
+  - `distribution/cinema.patch` (111 files, `cinemaPatchSha256` → `7c093dc4ecf289dc9506334646b9be938e2c59a27293a1d7bb5f6a996d47aa5c`).
+  - Added overlays `distribution/overlay/LibrarySearchFocusTest.java` (registered in `leanbackOnlyUnitTests` in `app/build.gradle`) and `distribution/overlay/PlaybackKeepScreenOnTest.java` (`distribution/baseline.json` copies `127 → 129`).
+- Verification evidence:
+  - Pristine `17c4ff7d` `git apply --check` & `git apply` for `cinema.patch` and `cinema-danmaku.patch`: PASS.
+  - `scripts/cinema-prepare.py` & `scripts/cinema-verify-inputs.py`: PASS; `scripts/tests/test_cinema_*.py`: 32/32 OK.
+  - JVM unit tests: Leanback ARMv7 targeted suites 73/73 PASS (`TmdbLibraryApiTest` 21, `DiscoverApiTest` 25, `LibrarySearchFocusTest` 4, `PlaybackKeepScreenOnTest` 1, `LibrarySearchIndexTest` 16, `CinemaOptimizationTest` 6; full Leanback suite 1,545/1,548 with only pre-existing macOS APFS `LocalSubtitleScannerTest` 3 cases failing); Mobile ARM64 targeted suites 69/69 PASS.
+  - API 36 ARM64 emulator (`Xbk_Board_Review_36`, overridden to `1920x1080@320dpi` and reset afterward; note: ARM64 API 36 emulator is not Android 9 ARMv7 TV acceptance):
+    - Live `VideoActivity` `FLAG_KEEP_SCREEN_ON` before-vs-after check (`KEYCODE_MEDIA_PAUSE` -> `DPAD_CENTER` resume/pause): unpatched `0.2.0` reproduced `KEEP_SCREEN_ON=False` while playing and `True` while paused; patched build showed `True` on play and `False` on pause.
+    - Live `LibrarySearchActivity` search for `思想验证区域`: TMDB work card `思想验证区域：社群 · 2024` loaded with empty `BuildConfig.TMDB_API_KEY`; 12 consecutive `DPAD_DOWN` + Col 2 3x `DPAD_DOWN` + 4x `DPAD_UP` had `0` toolbar escapes and exact column preservation across full-span header/folder rows.
+    - Instrumentation tests: `PosterTitleMarqueeTest` (3/3) + `PlaybackOwnershipAndroidTest` (11/11) = `OK (14 tests)`.
+- Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) verification after OTA upgrade to `0.2.1`.
+
 ## Not yet verified
 - Android 9 installation and hardware decoding on the user's ARMv7 television.
 - Real-device frame pacing, heap pressure, remote behavior and long-session playback.

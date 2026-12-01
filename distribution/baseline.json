@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "24b7bd38a194856c5938846b26e701087a2477804075ebd7e8accb1dc47eda8a",
+  "cinemaPatchSha256": "7c093dc4ecf289dc9506334646b9be938e2c59a27293a1d7bb5f6a996d47aa5c",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d93e4f9239c100166208fc0709dc8308d1c33ed6cabe277a62831cba632e9785",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "5be68fb11ba3b22df1f2804f0da88bc4887a5945b5bea5a6f80836618951a87c"
@@ -525,6 +525,14 @@
     {
       "source": "distribution/overlay/RexNowManifestCoalesceTest.java",
       "target": "app/src/test/java/com/fongmi/android/tv/api/rex/RexNowManifestCoalesceTest.java"
+    },
+    {
+      "source": "distribution/overlay/LibrarySearchFocusTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/ui/activity/LibrarySearchFocusTest.java"
+    },
+    {
+      "source": "distribution/overlay/PlaybackKeepScreenOnTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/ui/activity/PlaybackKeepScreenOnTest.java"
     }
   ],
   "cinemaDanmakuPatchSha256": "b35837aa657a1156cf5e02c7c23c55c7d9f76b2ee321348f0ed056824fd885ed",

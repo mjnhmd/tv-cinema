@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle b/app/build.gradle
-index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..04fa812944dd02b880ce02c47e347d155622be6d 100644
+index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..ecc52339ab615572d408dae5562e2694a221f826 100644
 --- a/app/build.gradle
 +++ b/app/build.gradle
 @@ -57,6 +57,10 @@ android {
@@ -24,7 +24,7 @@ index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..04fa812944dd02b880ce02c47e347d15
              signingConfig = signingConfigs.release
              proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-rules-media.pro'
          }
-@@ -190,11 +194,32 @@ androidComponents {
+@@ -190,11 +194,33 @@ androidComponents {
      }
  }
  
@@ -32,6 +32,7 @@ index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..04fa812944dd02b880ce02c47e347d15
 +// keeps them in the shared test source set, which the phone edition cannot compile.
 +def leanbackOnlyUnitTests = [
 +        'com/fongmi/android/tv/ui/activity/DiscoverActivityTest.java',
++        'com/fongmi/android/tv/ui/activity/LibrarySearchFocusTest.java',
 +        'com/fongmi/android/tv/ui/custom/CinemaEpisodeLabelsTest.java',
 +        'com/fongmi/android/tv/ui/custom/JetStreamEpisodeGridPolicyTest.java',
 +        'com/fongmi/android/tv/ui/home/CinemaHeroSnapshotTest.java',
@@ -58,7 +59,7 @@ index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..04fa812944dd02b880ce02c47e347d15
      implementation project(':catvod')
      implementation project(':chaquo')
      implementation project(':quickjs')
-@@ -229,6 +254,7 @@ dependencies {
+@@ -229,6 +255,7 @@ dependencies {
      implementation libs.permissionx
      implementation libs.simple.xml
      implementation libs.textdrawable
@@ -372,6 +373,145 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..b2b1844b7fc0ff2dd7b640766cdd6f73
          LibraryNavigation.history(this, item);
      }
  
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibrarySearchActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibrarySearchActivity.java
+index 8be480eff3297240c431d2cf1b3de3fa3dfbaa0f..14da4f54a6b6965587a9a68e42fb46c57602fd5b 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibrarySearchActivity.java
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibrarySearchActivity.java
+@@ -1,6 +1,7 @@
+ package com.fongmi.android.tv.ui.activity;
+ 
+ import android.app.Activity;
++import android.content.Context;
+ import android.content.Intent;
+ import android.graphics.Rect;
+ import android.os.Bundle;
+@@ -86,7 +87,7 @@ public final class LibrarySearchActivity extends BaseActivity {
+             if (item.isAction()) siteViewModel.action(item.getSiteKey(), item.getAction());
+             else LibraryNavigation.open(this, item, null);
+         });
+-        grid = new GridLayoutManager(this, columns());
++        grid = new SearchGridLayoutManager(this, columns());
+         grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+             @Override public int getSpanSize(int position) { return adapter.fullSpan(position) ? columns() : 1; }
+         });
+@@ -277,8 +278,7 @@ public final class LibrarySearchActivity extends BaseActivity {
+             }
+             View focused = getCurrentFocus();
+             if (key == KeyEvent.KEYCODE_DPAD_DOWN && isToolbarControl(focused) && adapter.getItemCount() > 0) {
+-                int position = Math.max(adapter.firstCardPosition(), grid.findFirstCompletelyVisibleItemPosition());
+-                focusResult(position);
++                focusResult(firstVisibleResultPosition());
+                 return true;
+             }
+             if (key == KeyEvent.KEYCODE_DPAD_UP && focused != null && person == 0) {
+@@ -295,6 +295,107 @@ public final class LibrarySearchActivity extends BaseActivity {
+         return super.dispatchKeyEvent(event);
+     }
+ 
++    private int firstVisibleResultPosition() {
++        int topBound = binding.results.getPaddingTop();
++        int bottomBound = binding.results.getHeight() - binding.results.getPaddingBottom();
++        int bestContained = RecyclerView.NO_POSITION;
++        int bestVisible = RecyclerView.NO_POSITION;
++        for (int i = 0; i < binding.results.getChildCount(); i++) {
++            View child = binding.results.getChildAt(i);
++            int pos = binding.results.getChildAdapterPosition(child);
++            if (pos < 0 || adapter.isHeader(pos)) continue;
++            if (child.getTop() >= topBound && child.getBottom() <= bottomBound) {
++                bestContained = bestContained == RecyclerView.NO_POSITION ? pos : Math.min(bestContained, pos);
++            } else if (child.getBottom() > topBound && child.getTop() < bottomBound) {
++                bestVisible = bestVisible == RecyclerView.NO_POSITION ? pos : Math.min(bestVisible, pos);
++            }
++        }
++        return chooseToolbarDownPosition(bestContained, bestVisible,
++                grid.findFirstVisibleItemPosition(), adapter.firstCardPosition());
++    }
++
++    static int chooseToolbarDownPosition(int contained, int visible, int firstVisible, int firstCard) {
++        if (contained >= 0) return contained;
++        if (visible >= 0) return visible;
++        if (firstVisible >= 0) return Math.max(firstCard, firstVisible);
++        return firstCard;
++    }
++
++    static int chooseVerticalFocusIndex(int prevGroup, int prevStart, int prevEnd, boolean down,
++                                        int[] groups, int[] spanStarts, int[] spanEnds, boolean[] focusable) {
++        int bestIndex = -1;
++        int bestGroup = down ? Integer.MAX_VALUE : Integer.MIN_VALUE;
++        int bestOverlap = Integer.MIN_VALUE;
++        int bestDistance = Integer.MAX_VALUE;
++        int bestStart = Integer.MAX_VALUE;
++        for (int i = 0; i < groups.length; i++) {
++            if (!focusable[i]) continue;
++            int group = groups[i];
++            if (down ? group <= prevGroup : group >= prevGroup) continue;
++            boolean closerGroup = down ? group < bestGroup : group > bestGroup;
++            if (!closerGroup && group != bestGroup) continue;
++            int start = spanStarts[i];
++            int end = spanEnds[i];
++            int overlap = Math.min(end, prevEnd) - Math.max(start, prevStart);
++            int distance = Math.abs(start - prevStart);
++            if (closerGroup
++                    || overlap > bestOverlap
++                    || (overlap == bestOverlap && distance < bestDistance)
++                    || (overlap == bestOverlap && distance == bestDistance && start < bestStart)) {
++                bestIndex = i;
++                bestGroup = group;
++                bestOverlap = overlap;
++                bestDistance = distance;
++                bestStart = start;
++            }
++        }
++        return bestIndex;
++    }
++
++    /**
++     * Works around AndroidX GridLayoutManager.onFocusSearchFailed passing child indices instead of
++     * adapter positions to getSpanGroupIndex(), which misaligns columns after full-span rows.
++     */
++    private static final class SearchGridLayoutManager extends GridLayoutManager {
++        SearchGridLayoutManager(Context context, int spanCount) {
++            super(context, spanCount);
++        }
++
++        @Override
++        public View onFocusSearchFailed(View focused, int focusDirection, RecyclerView.Recycler recycler, RecyclerView.State state) {
++            View fallback = super.onFocusSearchFailed(focused, focusDirection, recycler, state);
++            if (focusDirection != View.FOCUS_DOWN && focusDirection != View.FOCUS_UP) return fallback;
++            View prevItem = findContainingItemView(focused);
++            if (prevItem == null || !(prevItem.getLayoutParams() instanceof LayoutParams prevLp)) return fallback;
++            int prevPos = getPosition(prevItem);
++            if (prevPos == RecyclerView.NO_POSITION) return fallback;
++            int spanCount = getSpanCount();
++            SpanSizeLookup lookup = getSpanSizeLookup();
++            int prevGroup = lookup.getSpanGroupIndex(prevPos, spanCount);
++            int prevStart = prevLp.getSpanIndex();
++            int prevEnd = prevStart + prevLp.getSpanSize();
++            int count = getChildCount();
++            int[] groups = new int[count];
++            int[] starts = new int[count];
++            int[] ends = new int[count];
++            boolean[] focusable = new boolean[count];
++            for (int i = 0; i < count; i++) {
++                View child = getChildAt(i);
++                if (child == null || child == prevItem || !child.hasFocusable()
++                        || !(child.getLayoutParams() instanceof LayoutParams lp)) continue;
++                int pos = getPosition(child);
++                if (pos == RecyclerView.NO_POSITION) continue;
++                groups[i] = lookup.getSpanGroupIndex(pos, spanCount);
++                starts[i] = lp.getSpanIndex();
++                ends[i] = starts[i] + lp.getSpanSize();
++                focusable[i] = true;
++            }
++            int index = chooseVerticalFocusIndex(prevGroup, prevStart, prevEnd, focusDirection == View.FOCUS_DOWN,
++                    groups, starts, ends, focusable);
++            return index >= 0 ? getChildAt(index) : fallback;
++        }
++    }
++
+     private void focusResult(int position) {
+         initialFocus = false;
+         if (position < 0) return;
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LiveActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LiveActivity.java
 index 06a8e9ffd870b966f0b9e4d36fd0d041c2e81537..9805189fa34d82e6ba23731f590089e23c7650e8 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LiveActivity.java
@@ -973,7 +1113,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
      }
  
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
-index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d78e0c460 100644
+index 0b29081edb3b353f9126a40e6e250a7ec08e5755..e319a2ce5d5d22bcaee6672e386b5e9844355950 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 @@ -1,5 +1,7 @@
@@ -1223,7 +1363,22 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
      private boolean hasFocus(View... views) {
          for (View view : views) {
              if (view != null && view.hasFocus()) return true;
-@@ -1816,8 +1858,17 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1784,9 +1826,13 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+     }
+ 
+     private void syncJetStreamControl() {
++        boolean owner = service() != null && isOwner();
++        syncJetStreamControl(owner && player().isPlaying());
++    }
++
++    private void syncJetStreamControl(boolean playing) {
+         if (mBinding == null) return;
+         boolean owner = service() != null && isOwner();
+-        boolean playing = owner && player().isPlaying();
+         boolean repeating = owner && player().isRepeatOne();
+         boolean danmakuEnabled = DanmakuSetting.isLoad() && DanmakuSetting.isShow();
+         if (owner) player().setDanmakuEnabled(danmakuEnabled);
+@@ -1816,8 +1862,17 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          setJetStreamCommand("replay", mBinding.control.action.replay, true);
          setJetStreamCommand("reset", mBinding.control.action.reset, true);
          setJetStreamCommand("subtitle", getString(R.string.play_subtitle), true, false);
@@ -1243,7 +1398,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
          setJetStreamCommand("video", mBinding.control.action.video, isVisible(mBinding.control.action.video));
          setJetStreamCommand("danmaku", mBinding.control.action.danmaku, DanmakuSetting.isLoad());
          setJetStreamCommand("speed", mBinding.control.action.speed, true);
-@@ -1922,23 +1973,56 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1922,25 +1977,58 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
              mBinding.detail.setNextFocusDownId(R.id.video);
              return;
          }
@@ -1275,14 +1430,6 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
 +            row.setNextFocusRightId(id);
 +            row.setNextFocusUpId(index == 0 ? id : visibleTools.get(index - 1).getId());
 +            row.setNextFocusDownId(index == visibleTools.size() - 1 ? id : visibleTools.get(index + 1).getId());
-+        }
-+        for (int index = 0; index < visibleExtras.size(); index++) {
-+            View row = visibleExtras.get(index);
-+            int id = row.getId();
-+            row.setNextFocusLeftId(id);
-+            row.setNextFocusRightId(detailRight == R.id.detail ? id : detailRight);
-+            row.setNextFocusUpId(index == 0 ? R.id.detail : visibleExtras.get(index - 1).getId());
-+            row.setNextFocusDownId(index == visibleExtras.size() - 1 ? id : visibleExtras.get(index + 1).getId());
          }
 -        int first = rows.isEmpty() ? R.id.video : rows.get(0).getId();
 -        mBinding.video.setNextFocusDownId(first);
@@ -1295,8 +1442,16 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
 -            row.setNextFocusRightId(row.getId());
 -            row.setNextFocusUpId(up);
 -            row.setNextFocusDownId(down);
-+    }
-+
++        for (int index = 0; index < visibleExtras.size(); index++) {
++            View row = visibleExtras.get(index);
++            int id = row.getId();
++            row.setNextFocusLeftId(id);
++            row.setNextFocusRightId(detailRight == R.id.detail ? id : detailRight);
++            row.setNextFocusUpId(index == 0 ? R.id.detail : visibleExtras.get(index - 1).getId());
++            row.setNextFocusDownId(index == visibleExtras.size() - 1 ? id : visibleExtras.get(index + 1).getId());
+         }
+     }
+ 
 +    private List<View> visibleViews(int... ids) {
 +        List<View> visible = new ArrayList<>();
 +        for (int id : ids) {
@@ -1310,12 +1465,14 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
 +        for (int id : ids) {
 +            View view = findViewById(id);
 +            if (view != null && view.getVisibility() == View.VISIBLE) return id;
-         }
++        }
 +        return R.id.detail;
-     }
- 
++    }
++
      private void showTitleText(String name) {
-@@ -2068,6 +2152,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+         mTmdbLogoRequest = null;
+         mTmdbLogoUrl = "";
+@@ -2068,6 +2156,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          boolean owner = service() != null && isOwner();
          long position = owner ? player().getPosition() : C.TIME_UNSET;
          long duration = owner ? player().getDuration() : C.TIME_UNSET;
@@ -1323,7 +1480,16 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
          if (mVod != null) mVod.saveHistory(exit, System.currentTimeMillis(), position, duration);
      }
  
-@@ -2255,6 +2340,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2232,7 +2321,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+             if (isFullscreen() && !isJetStreamControlVisible()) showInfo();
+             else hideInfo();
+         }
+-        syncJetStreamControl();
++        syncJetStreamControl(isPlaying);
+     }
+ 
+     @Override
+@@ -2255,6 +2344,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          long position = player().getPosition();
          long duration = player().getDuration();
          if (position < 0 || duration <= 0) return;
@@ -1331,7 +1497,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..0cb378c012d1589bf0c97e8da8f6054d
          mVod.onTimeChanged(time, position, duration);
      }
  
-@@ -2471,7 +2557,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2471,7 +2561,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          mBinding.control.jetstream.setPlaybackClockVisible(PlayerSetting.isPlaybackClock());
          if (mSpecs != null) mSpecs.setStarted(true);
          SyncplaySession.get().observe(mSyncplayObserver);
@@ -2227,10 +2393,19 @@ index bacd13317ea932850dc35bcefc4cae15d5fbb0a4..9208a7b43df9cefa42eef6b7100896bd
      }
  
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/PosterTitleMarquee.java b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/PosterTitleMarquee.java
-index 9efb10ec1f459e563248ad97ca000281111054ca..6713d2212c034cd956f13db549bc50f16e29b4a4 100644
+index 9efb10ec1f459e563248ad97ca000281111054ca..4ada433c49d9043845e9d7d8977e49787bbaf1e4 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/PosterTitleMarquee.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/PosterTitleMarquee.java
-@@ -25,6 +25,7 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+@@ -11,6 +11,8 @@ import android.view.ViewParent;
+ import android.view.ViewTreeObserver;
+ import android.widget.TextView;
+ 
++import androidx.recyclerview.widget.RecyclerView;
++
+ /** Enables the platform marquee only when a focused card's original title is truncated. */
+ public final class PosterTitleMarquee implements View.OnAttachStateChangeListener,
+         View.OnLayoutChangeListener, ViewTreeObserver.OnGlobalFocusChangeListener,
+@@ -25,18 +27,31 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
      private final int maxHeight;
      private final int repeatLimit;
      private final boolean singleLine;
@@ -2238,15 +2413,16 @@ index 9efb10ec1f459e563248ad97ca000281111054ca..6713d2212c034cd956f13db549bc50f1
      private ViewTreeObserver observer;
      private boolean marquee;
      private boolean pending;
-@@ -32,11 +33,21 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+     private boolean configuring;
++    private boolean deferred;
      private int availableWidth = -1;
++    private final Runnable resumeDeferred = this::resumeDeferred;
  
      public static void bind(TextView title) {
 -        new PosterTitleMarquee(title);
 +        new PosterTitleMarquee(title, false);
-     }
- 
--    private PosterTitleMarquee(TextView title) {
++    }
++
 +    /** The holder must call refresh after binding text, retaining native multiline ellipsis. */
 +    public static PosterTitleMarquee bindWithFixedHeight(TextView title) {
 +        return new PosterTitleMarquee(title, true);
@@ -2254,15 +2430,16 @@ index 9efb10ec1f459e563248ad97ca000281111054ca..6713d2212c034cd956f13db549bc50f1
 +
 +    public void refresh() {
 +        evaluateOriginalLayout();
-+    }
-+
+     }
+ 
+-    private PosterTitleMarquee(TextView title) {
 +    private PosterTitleMarquee(TextView title, boolean preserveHeight) {
          this.title = title;
 +        this.preserveHeight = preserveHeight;
          ellipsize = title.getEllipsize();
          transformation = title.getTransformationMethod();
          singleLine = transformation instanceof SingleLineTransformationMethod;
-@@ -47,7 +58,8 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+@@ -47,7 +62,8 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
          repeatLimit = title.getMarqueeRepeatLimit();
          title.addOnAttachStateChangeListener(this);
          title.addOnLayoutChangeListener(this);
@@ -2272,7 +2449,95 @@ index 9efb10ec1f459e563248ad97ca000281111054ca..6713d2212c034cd956f13db549bc50f1
          if (title.isAttachedToWindow()) onViewAttachedToWindow(title);
      }
  
-@@ -132,7 +144,9 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+@@ -67,6 +83,8 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+         }
+         observer = null;
+         pending = false;
++        deferred = false;
++        title.removeCallbacks(resumeDeferred);
+         restore();
+     }
+ 
+@@ -85,17 +103,65 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+         }
+     }
+ 
++    private RecyclerView findRecyclerView() {
++        ViewParent parent = title.getParent();
++        while (parent != null) {
++            if (parent instanceof RecyclerView recycler) return recycler;
++            parent = parent.getParent();
++        }
++        return null;
++    }
++
++    private boolean shouldDeferLayout() {
++        RecyclerView recycler = findRecyclerView();
++        if (recycler == null) return false;
++        if (recycler.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return true;
++        View focused = recycler.getFocusedChild();
++        return focused != null && isOutsideViewport(recycler, focused);
++    }
++
++    private static boolean isOutsideViewport(RecyclerView recycler, View child) {
++        return child.getBottom() <= recycler.getPaddingTop()
++                || child.getTop() >= recycler.getHeight() - recycler.getPaddingBottom()
++                || child.getRight() <= recycler.getPaddingLeft()
++                || child.getLeft() >= recycler.getWidth() - recycler.getPaddingRight();
++    }
++
++    private void scheduleDeferred() {
++        if (deferred || observer == null) return;
++        deferred = true;
++        title.postOnAnimation(resumeDeferred);
++    }
++
++    private void resumeDeferred() {
++        deferred = false;
++        if (observer == null || !title.isAttachedToWindow()) return;
++        if (shouldDeferLayout()) {
++            scheduleDeferred();
++            return;
++        }
++        evaluateOriginalLayout();
++    }
++
+     private int availableWidth() {
+         return title.getWidth() - title.getCompoundPaddingLeft() - title.getCompoundPaddingRight();
+     }
+ 
+     private void evaluateOriginalLayout() {
+         if (configuring) return;
++        // Never bubble requestLayout() into a RecyclerView while a newly focused card is still
++        // offscreen awaiting smoothScrollBy(), or onLayoutChildren() will scrap the focused card.
++        if (shouldDeferLayout()) {
++            if (!cardHasFocus()) title.setSelected(false);
++            pending = false;
++            scheduleDeferred();
++            return;
++        }
++        boolean wasMarquee = marquee;
+         restore();
+         pending = observer != null && cardHasFocus();
+         if (pending) {
+-            // A recycled title must be measured with its original wrapping before deciding.
+-            title.requestLayout();
++            if (wasMarquee || title.getLayout() == null || availableWidth() <= 0) title.requestLayout();
+             title.invalidate();
+         }
+     }
+@@ -120,6 +186,10 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
+     @Override
+     public boolean onPreDraw() {
+         if (!pending || title.isLayoutRequested()) return true;
++        if (shouldDeferLayout()) {
++            scheduleDeferred();
++            return true;
++        }
+         Layout layout = title.getLayout();
+         if (layout == null || availableWidth() <= 0) return true;
+         pending = false;
+@@ -132,7 +202,9 @@ public final class PosterTitleMarquee implements View.OnAttachStateChangeListene
          }
          configuring = true;
          marquee = true;
@@ -3763,7 +4028,7 @@ index 84f4027e40034ca59cb7844fe9e73354c7e6bfa2..6e2a38eee85ff683492bf79f22ce46c7
                  DiagnosticLog.record("ota", "source failed type=" + failure.getClass().getSimpleName()
                          + " reason=" + failureReason(failure));
 diff --git a/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java b/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java
-index 997ba8ed7e4b53d7b171d0f2d6a70d28582b40de..7f322ec5735288ff0c4d9ef5e0bdb275da7aa7a2 100644
+index 997ba8ed7e4b53d7b171d0f2d6a70d28582b40de..c43c3e6b1bdb5b2bddbab73e9f2cc2e7e1fde10d 100644
 --- a/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java
 +++ b/app/src/main/java/com/fongmi/android/tv/api/DiscoverApi.java
 @@ -47,6 +47,7 @@ public class DiscoverApi {
@@ -3915,6 +4180,75 @@ index 997ba8ed7e4b53d7b171d0f2d6a70d28582b40de..7f322ec5735288ff0c4d9ef5e0bdb275
      }
  
      private static boolean isDouban(Row row) {
+@@ -199,14 +288,19 @@ public class DiscoverApi {
+     }
+ 
+     @Nullable
+-    private static HttpUrl buildTmdbUrl(String path, @Nullable String apiKey) {
+-        if (isEmpty(apiKey)) return null;
+-        HttpUrl url = HttpUrl.parse(TmdbEndpoint.getApiBase() + path);
++    static HttpUrl buildTmdbUrl(String apiBase, boolean direct, String path, @Nullable String apiKey) {
++        String key = value(apiKey);
++        if (direct && key.isEmpty()) return null;
++        HttpUrl url = HttpUrl.parse(apiBase + path);
+         if (url == null) return null;
+-        return url.newBuilder()
+-                .addQueryParameter("api_key", apiKey.trim())
+-                .addQueryParameter("language", "zh-CN")
+-                .build();
++        HttpUrl.Builder builder = url.newBuilder().addQueryParameter("language", "zh-CN");
++        if (!key.isEmpty()) builder.addQueryParameter("api_key", key);
++        return builder.build();
++    }
++
++    @Nullable
++    private static HttpUrl buildTmdbUrl(String path, @Nullable String apiKey) {
++        return buildTmdbUrl(TmdbEndpoint.getApiBase(), TmdbEndpoint.isDirect(), path, apiKey);
+     }
+ 
+     private static Call newCall(Row row, HttpUrl url, Object tag) {
+diff --git a/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java b/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java
+index 1dbce444041455cb0d7369b1bb803439a9ce3b74..040b4d519ce80c4e3da61da9b6f396f7ef12829e 100644
+--- a/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java
++++ b/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java
+@@ -146,6 +146,19 @@ public final class TmdbLibraryApi {
+         }
+     }
+ 
++    static HttpUrl buildUrl(String apiBase, boolean direct, String path, Map<String, String> params, String apiKey) {
++        String key = apiKey == null ? "" : apiKey.trim();
++        // Default/custom TMDB proxies inject their own key; only direct api.themoviedb.org requires one.
++        if (direct && key.isEmpty()) return null;
++        HttpUrl root = HttpUrl.parse(apiBase + path);
++        if (root == null) return null;
++        HttpUrl.Builder builder = root.newBuilder();
++        if (!key.isEmpty()) builder.addQueryParameter("api_key", key);
++        if (!params.containsKey("language")) builder.addQueryParameter("language", "zh-CN");
++        params.forEach((paramKey, value) -> { if (!"language".equals(paramKey) || !value.isEmpty()) builder.addQueryParameter(paramKey, value); });
++        return builder.build();
++    }
++
+     private static <T> void get(String path, Map<String, String> params, String apiKey, Object tag, Parser<T> parser, Listener<T> listener) {
+         Pending pending = new Pending(tag);
+         REQUESTS.compute(tag, (unused, active) -> {
+@@ -153,15 +166,11 @@ public final class TmdbLibraryApi {
+             active.add(pending);
+             return active;
+         });
+-        HttpUrl root = HttpUrl.parse(TmdbEndpoint.getApiBase() + path);
+-        if (root == null || apiKey == null || apiKey.isBlank()) {
++        HttpUrl url = buildUrl(TmdbEndpoint.getApiBase(), TmdbEndpoint.isDirect(), path, params, apiKey);
++        if (url == null) {
+             post(pending, () -> listener.onError(new IOException("TMDB configuration unavailable")));
+             return;
+         }
+-        HttpUrl.Builder builder = root.newBuilder().addQueryParameter("api_key", apiKey.trim());
+-        if (!params.containsKey("language")) builder.addQueryParameter("language", "zh-CN");
+-        params.forEach((key, value) -> { if (!"language".equals(key) || !value.isEmpty()) builder.addQueryParameter(key, value); });
+-        HttpUrl url = builder.build();
+         String cacheKey = url.toString();
+         Cached cached = CACHE.get(cacheKey);
+         if (cached != null && System.currentTimeMillis() - cached.time < 30 * 60_000L) {
 diff --git a/app/src/main/java/com/fongmi/android/tv/api/config/VodConfig.java b/app/src/main/java/com/fongmi/android/tv/api/config/VodConfig.java
 index 37a35b448ffd8700faf0f086812cf7049bd41e9b..bb05bf30d7bbdba79b38fb3e5a1c94da94347ef2 100644
 --- a/app/src/main/java/com/fongmi/android/tv/api/config/VodConfig.java
@@ -4202,6 +4536,30 @@ index d6f577f9647de74c22c1ef336989645ce745426e..412639af6c305b78e88329ff7001a6ae
          if (page > 0) builder.addQueryParameter("page", String.valueOf(page));
          for (Map.Entry<String, String> entry : query.params.entrySet()) {
              String value = entry.getValue();
+diff --git a/app/src/main/java/com/fongmi/android/tv/bean/DiscoverQuery.java b/app/src/main/java/com/fongmi/android/tv/bean/DiscoverQuery.java
+index 10ab62ea888a68a0b287583f783690f52bf96cb2..dd06e6f82c2e2a6c44b40fc98eecef584169730e 100644
+--- a/app/src/main/java/com/fongmi/android/tv/bean/DiscoverQuery.java
++++ b/app/src/main/java/com/fongmi/android/tv/bean/DiscoverQuery.java
+@@ -67,15 +67,17 @@ public final class DiscoverQuery implements DiscoverListQuery {
+     }
+ 
+     public HttpUrl buildUrl(String baseUrl, @Nullable String apiKey) {
++        String key = value(apiKey);
++        boolean direct = baseUrl != null && baseUrl.startsWith(TmdbEndpoint.DIRECT_ROOT);
+         HttpUrl base = HttpUrl.parse(baseUrl + "discover/" + mediaType);
+-        if (base == null || apiKey == null || apiKey.trim().isEmpty()) return null;
++        if (base == null || (direct && key.isEmpty())) return null;
+         HttpUrl.Builder builder = base.newBuilder()
+-                .addQueryParameter("api_key", apiKey.trim())
+                 .addQueryParameter("language", "zh-CN")
+                 .addQueryParameter("include_adult", "false")
+                 .addQueryParameter("include_video", "false")
+                 .addQueryParameter("page", String.valueOf(page))
+                 .addQueryParameter("sort_by", sortParameter());
++        if (!key.isEmpty()) builder.addQueryParameter("api_key", key);
+         if (!genreId.isEmpty()) builder.addQueryParameter("with_genres", genreId);
+         if (!originCountry.isEmpty()) builder.addQueryParameter("with_origin_country", originCountry);
+         String dateField = DiscoverMediaKey.MOVIE.equals(mediaType) ? "primary_release_date" : "first_air_date";
 diff --git a/app/src/main/java/com/fongmi/android/tv/bean/Flag.java b/app/src/main/java/com/fongmi/android/tv/bean/Flag.java
 index a00283ef84700a53ee4d61aa7c7a71ab328bee98..6ae84743f8618dfce95a2817c9fd628151021b12 100644
 --- a/app/src/main/java/com/fongmi/android/tv/bean/Flag.java
@@ -5038,10 +5396,18 @@ index 63abecfb618f175a72791d04aaf995a4f8ede10b..3eb99360d7ad3fe45c473d46ca87317e
      // English tags must be separate words: stripping 'IT', 'Dark' or the 'x' in Matrix corrupts titles.
      private static final Pattern NOISE = Pattern.compile("(?i)(?<![a-z0-9])(?:4k|8k|16k|2160p|1080p|720p|480p|uhd|hdr10?\\+?|dolby|blu[ .-]?ray|web[ .-]?dl)(?![a-z0-9])|中文字幕|中字|国语|粤语|高清|超清|蓝光|完结|全集|全\\d+集|无删减|纯净版|修复版|导演剪辑版");
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
-index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774de6f79e56 100644
+index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d0bef4541 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
-@@ -27,6 +27,7 @@ import androidx.media3.common.MediaItem;
+@@ -11,6 +11,7 @@ import android.os.Bundle;
+ import android.os.IBinder;
+ import android.view.View;
+ import android.view.ViewGroup;
++import android.view.Window;
+ import android.view.WindowManager;
+ import android.view.accessibility.CaptioningManager;
+ import android.widget.TextView;
+@@ -27,6 +28,7 @@ import androidx.media3.common.MediaItem;
  import androidx.media3.common.MediaMetadata;
  import androidx.media3.common.Player;
  import androidx.media3.common.VideoSize;
@@ -5049,7 +5415,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
  import androidx.media3.exoplayer.drm.FrameworkMediaDrm;
  import androidx.media3.session.MediaController;
  import androidx.media3.ui.CaptionStyleCompat;
-@@ -37,8 +38,8 @@ import androidx.media3.ui.danmaku.DanmakuConfig;
+@@ -37,8 +39,8 @@ import androidx.media3.ui.danmaku.DanmakuConfig;
  
  import com.fongmi.android.tv.R;
  import com.fongmi.android.tv.App;
@@ -5059,7 +5425,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
  import com.fongmi.android.tv.player.PlayerManager;
  import com.fongmi.android.tv.player.LiveDanmaku;
  import com.fongmi.android.tv.player.media.PlaySpec;
-@@ -49,6 +50,7 @@ import com.fongmi.android.tv.setting.DanmakuSetting;
+@@ -49,6 +51,7 @@ import com.fongmi.android.tv.setting.DanmakuSetting;
  import com.fongmi.android.tv.setting.PlayerSetting;
  import com.fongmi.android.tv.ui.base.BaseActivity;
  import com.fongmi.android.tv.utils.MpvLogCollector;
@@ -5067,7 +5433,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
  import com.fongmi.android.tv.utils.ResUtil;
  import com.fongmi.android.tv.utils.Util;
  import com.github.catvod.net.OkHttp;
-@@ -74,7 +76,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -74,7 +77,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      private boolean audioOnly;
      private boolean scrubbing;
      private boolean redirect;
@@ -5075,7 +5441,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
      private long localPlaybackRequest = -1;
      private boolean stop;
      private boolean lock;
-@@ -123,11 +124,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -123,11 +125,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          return mService.player();
      }
  
@@ -5087,7 +5453,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
      protected boolean isRedirect() {
          return redirect;
      }
-@@ -198,15 +194,25 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -198,15 +195,25 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      }
  
      public boolean isDebugViewVisible() {
@@ -5116,7 +5482,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
      }
  
      public void chooseOtherPlayer(CharSequence title) {
-@@ -358,10 +364,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -358,10 +365,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          if (!isBindingOwner() || isFinishing() || isDestroyed()) return;
          MpvLogCollector.log("PlaybackActivity", "startPlayer: key=" + key + ", resultKey=" + result.getKey() + ", flag=" + result.getFlag() + ", useParse=" + useParse + ", parse=" + result.getParse() + ", format=" + result.getFormat() + ", realUrl=" + result.getRealUrl());
          if (result.getDrm() != null && !FrameworkMediaDrm.isCryptoSchemeSupported(result.getDrm().getUUID())) {
@@ -5130,7 +5496,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
              onError(ResUtil.getString(R.string.error_play_url));
          } else if (result.needParse() || useParse) {
              updateNavigationKey();
-@@ -610,7 +619,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -610,7 +620,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
  
      private void configurePlayerView() {
          PlayerView playerView = getPlayerView();
@@ -5138,7 +5504,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
          playerView.setRender(getPlaybackRender());
          playerView.setDanmakuOkHttpClient(OkHttp.player());
          playerView.setDanmakuEnabled(DanmakuSetting.isShow());
-@@ -672,7 +680,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -672,7 +681,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      }
  
      private void detach() {
@@ -5146,7 +5512,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
          releaseController();
          releaseBinding();
      }
-@@ -726,7 +733,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -726,7 +734,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          @Override
          public void onTracksChanged() {
              if (isOwner()) {
@@ -5154,7 +5520,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
                  PlaybackActivity.this.onTracksChanged();
              }
          }
-@@ -789,7 +795,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -789,7 +796,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          if (!isNativePlaybackCurrent()) return;
          if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED)) updateKeyIncrement();
          if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
@@ -5162,6 +5528,44 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..fc512f208d37d35eadfe695ce18b774d
              if (isOwner()) onPlaybackPositionDiscontinuity();
          }
          if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && pendingResume != null && !pendingResume.matches(player().getPlayer())) pendingResume = null;
+@@ -810,9 +816,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+     @Override
+     public void onIsPlayingChanged(boolean isPlaying) {
+         if (!isNativePlaybackCurrent()) return;
+-        isPlaying = player().getPlayer().isPlaying();
+-        if (isPlaying) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+-        else if (!isBuffering()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++        // Trust MediaController's callback value instead of reading player().getPlayer().isPlaying():
++        // controller().play()/pause() dispatch optimistically before the session command queue flushes,
++        // and MediaController suppresses the duplicate update once ExoPlayer catches up.
++        updateKeepScreenOn(isPlaying, player().getPlayer().getPlaybackState());
+         onPlayingChanged(isPlaying);
+     }
+ 
+@@ -820,10 +827,23 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+     public void onPlaybackStateChanged(int state) {
+         if (!isNativePlaybackCurrent()) return;
+         state = player().getPlayer().getPlaybackState();
++        boolean playing = mController != null ? mController.isPlaying() : player().getPlayer().isPlaying();
++        updateKeepScreenOn(playing, state);
+         if (state == Player.STATE_ENDED && isTimeshiftPlayback()) return;
+         if (state != Player.STATE_ENDED || !mService.isMediaResolutionPending()) onStateChanged(state);
+     }
+ 
++    private void updateKeepScreenOn(boolean isPlaying, int state) {
++        Window window = getWindow();
++        if (window == null) return;
++        if (shouldKeepScreenOn(isPlaying, state)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++    }
++
++    static boolean shouldKeepScreenOn(boolean isPlaying, int playbackState) {
++        return isPlaying || playbackState == Player.STATE_BUFFERING;
++    }
++
+     @Override
+     public void onVideoSizeChanged(@NonNull VideoSize size) {
+         if (isNativePlaybackCurrent()) onSizeChanged(player().getPlayer().getVideoSize());
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
 index 3a86c6aa1fe257e00fa600499661adc85b4f3856..0b3f08d534a1451054ce7458f0d3261054a5157c 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
@@ -6413,6 +6817,86 @@ index 5cdb898a03b6c63cb7752a11d33b34c07b2b6811..a7a056a18d573f39e38efc3e8f62d232
          <com.google.android.material.textview.MaterialTextView
              android:id="@+id/opening"
              style="@style/Control"
+diff --git a/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java b/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java
+index 44efff8f5c7cacb322e64b7d9888e01511502f3d..40b06c469eb05dd8e27108989938d095e6e79f11 100644
+--- a/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java
++++ b/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java
+@@ -6,14 +6,18 @@ import com.fongmi.android.tv.bean.DiscoverFacet;
+ import com.fongmi.android.tv.bean.DiscoverMediaKey;
+ import com.fongmi.android.tv.bean.DiscoverQuery;
+ import com.fongmi.android.tv.bean.DoubanDetail;
++import com.fongmi.android.tv.utils.TmdbEndpoint;
+ import com.google.gson.JsonObject;
+ import com.google.gson.JsonParser;
+ 
++import okhttp3.HttpUrl;
++
+ import org.junit.Test;
+ 
+ import java.util.List;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNotNull;
+ import static org.junit.Assert.assertNull;
+ import static org.junit.Assert.assertTrue;
+ 
+@@ -275,4 +279,19 @@ public class DiscoverApiTest {
+         assertEquals("主创", detail.getCreators());
+         assertTrue(detail.getCast().isEmpty());
+     }
++
++    @Test
++    public void shouldAllowEmptyApiKeyForProxyInDiscoverAndMatchUrls() {
++        HttpUrl proxy = DiscoverApi.buildTmdbUrl(TmdbEndpoint.DEFAULT_API_BASE, false, "search/tv", "");
++        assertNotNull(proxy);
++        assertNull(proxy.queryParameter("api_key"));
++        assertEquals("zh-CN", proxy.queryParameter("language"));
++        assertNull(DiscoverApi.buildTmdbUrl(TmdbEndpoint.DIRECT_API_BASE, true, "search/tv", ""));
++
++        DiscoverQuery query = DiscoverQuery.defaults();
++        HttpUrl proxyDiscover = query.buildUrl(TmdbEndpoint.DEFAULT_API_BASE, "");
++        assertNotNull(proxyDiscover);
++        assertNull(proxyDiscover.queryParameter("api_key"));
++        assertNull(query.buildUrl(TmdbEndpoint.DIRECT_API_BASE, ""));
++    }
+ }
+diff --git a/app/src/test/java/com/fongmi/android/tv/api/TmdbLibraryApiTest.java b/app/src/test/java/com/fongmi/android/tv/api/TmdbLibraryApiTest.java
+index a57a74434068da1919d9fb887bc70f764f68a9dc..dc1af6a6947148c4d3cb7608684de38eaa30ae8a 100644
+--- a/app/src/test/java/com/fongmi/android/tv/api/TmdbLibraryApiTest.java
++++ b/app/src/test/java/com/fongmi/android/tv/api/TmdbLibraryApiTest.java
+@@ -2,8 +2,12 @@ package com.fongmi.android.tv.api;
+ 
+ import com.fongmi.android.tv.bean.DiscoverMediaKey;
+ import com.fongmi.android.tv.bean.LibraryMedia;
++import com.fongmi.android.tv.utils.TmdbEndpoint;
+ import java.time.LocalDate;
+ import java.util.List;
++import java.util.Map;
++
++import okhttp3.HttpUrl;
+ 
+ import org.junit.Test;
+ 
+@@ -223,4 +227,19 @@ public class TmdbLibraryApiTest {
+         assertEquals(5, metadata.productionLogos().size());
+         assertTrue(metadata.productionLogos().get(4).endsWith("/w300/five.png"));
+     }
++
++    @Test public void shouldAllowEmptyApiKeyForProxyAndRequireKeyForDirectEndpoint() {
++        HttpUrl proxy = TmdbLibraryApi.buildUrl(TmdbEndpoint.DEFAULT_API_BASE, false, "search/multi", Map.of("query", "思想验证区域"), "");
++        assertNotNull(proxy);
++        assertNull(proxy.queryParameter("api_key"));
++        assertEquals("zh-CN", proxy.queryParameter("language"));
++        assertEquals("思想验证区域", proxy.queryParameter("query"));
++
++        assertNull(TmdbLibraryApi.buildUrl(TmdbEndpoint.DIRECT_API_BASE, true, "search/multi", Map.of("query", "test"), ""));
++        assertNull(TmdbLibraryApi.buildUrl(TmdbEndpoint.DIRECT_API_BASE, true, "search/multi", Map.of("query", "test"), "   "));
++
++        HttpUrl direct = TmdbLibraryApi.buildUrl(TmdbEndpoint.DIRECT_API_BASE, true, "search/multi", Map.of("query", "test"), " secret ");
++        assertNotNull(direct);
++        assertEquals("secret", direct.queryParameter("api_key"));
++    }
+ }
 diff --git a/app/src/test/java/com/fongmi/android/tv/playback/vod/NextEpisodePreloaderTest.java b/app/src/test/java/com/fongmi/android/tv/playback/vod/NextEpisodePreloaderTest.java
 index 292ef8e6da74200c26f996d73c264a6b958d9198..e95ca2458e82bd753aa27c3749c2cd72399c7dc8 100644
 --- a/app/src/test/java/com/fongmi/android/tv/playback/vod/NextEpisodePreloaderTest.java
