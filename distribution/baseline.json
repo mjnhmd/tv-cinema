@@ -2,7 +2,7 @@
   "tv": {
     "repository": "https://github.com/wobuhui666/TV.git",
     "branch": "ui/apple-tv-redesign",
-    "commit": "17c4ff7d15bbcd140f37c6a474e915d80ed44132",
+    "commit": "e780dc9507b38fd58929d4cbe40cf28d5ad2252b",
     "directory": "build/reference/wobuhui-tv"
   },
   "media": {
@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "2e1cb4618adcad705c6c03511764b9131c3370debadbb7028be67ac7acdc7409",
+  "cinemaPatchSha256": "e42f806461bcf4e75d1d5edf8c5d4b044be0877472023ba5b1da4b9e730f09b6",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d93e4f9239c100166208fc0709dc8308d1c33ed6cabe277a62831cba632e9785",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "5be68fb11ba3b22df1f2804f0da88bc4887a5945b5bea5a6f80836618951a87c"

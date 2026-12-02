@@ -468,6 +468,25 @@
   - Leanback ARMv7 targeted JVM unit tests (`:app:testLeanbackArmeabi_v7aDebugUnitTest`): 108/108 PASS (11 suites including `LibraryResumeTest` 6/6, `MovieSelectionTest` 6/6, `LibraryEpisodeSelectionTest` 20/20, `ExplicitEpisodeSelectionTest` 19/19, `SourceSelectionTest` 9/9, `playback.vod.*` 48/48).
   - Mobile ARM64 targeted JVM unit tests (`:app:testMobileArm64_v8aDebugUnitTest`): 102/102 PASS (10 suites).
 - Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) verification of direct fullscreen continue-watching, Back exit, Quark refreshed-token resume, and detail-page "继续播放" fallback.
+- Delivered: committed & pushed as `f49c709fd8f9212270c9fd5a7a663e25329ad4d9` to `origin/fongmi` (remote SHA verified identical).
+
+## Implemented — Upstream baseline upgrade (`17c4ff7d` → `e780dc95`) — 2026-12-03
+- User requested pulling and merging the `wobuhui666/TV` (`ui/apple-tv-redesign`) updates (15 commits, `17c4ff7d` → `e780dc9507b38fd58929d4cbe40cf28d5ad2252b`):
+  1. Inline horizontal library version cards below source cards (`LibrarySourceVersions`, `LibraryDetailActivity`, `LibraryDetailScreen`, `LibraryResourcesController.loadVersions()`).
+  2. 3-source aggregated Airing Calendar (TMDB + Trakt + Bangumi) with filters, sorting, local/remote follow targets, Bangumi network proxy options, and off-main projections (`CalendarBrowserRepository`, `CalendarCatalogApi`, `CalendarFollowCoordinator`, `CalendarProjection`, `CalendarQuery`, `CalendarPreferences`, `CalendarLocalFollows`, `BangumiNetwork`, `CalendarBrowserDialogs`).
+  3. Playback audio spectrum light/dark theme color adaptation (`JetStreamVodControlView`, `PlaybackSpectrumView`).
+- Rebase & compatibility changes (working tree only — NOT committed/pushed):
+  - `distribution/baseline.json`: bumped `tv.commit` to `e780dc9507b38fd58929d4cbe40cf28d5ad2252b`; `nativeArchives`, `media.commit`, 40 Sherpa `removals`, 130 `copies`, and `cinemaDanmakuPatchSha256` remain unchanged; updated `cinemaPatchSha256` → `e42f806461bcf4e75d1d5edf8c5d4b044be0877472023ba5b1da4b9e730f09b6`.
+  - `distribution/cinema-danmaku.patch`: applied cleanly with zero changes.
+  - `distribution/cinema.patch` (115 sections): 3-way rebased cleanly; only `LibraryDetailActivity.java` required conflict resolution (retained `resourcesMetadataDirty` flush alongside `versionsSource` / `clearVersions()` in `onBackInvoked()`, and added `resourcesMetadataDirty` flush inside `openVersions()`); `LibraryNavigation.java` (preserving direct fullscreen resume + upstream native calendar follow routing in `keep()`) and `Vod.java` merged cleanly.
+  - `app/proguard-rules.pro`: added `-keep enum` for `CalendarFollowTarget` and `CalendarSort` (serialized by `.name` in `CalendarPreferences`) alongside `CalendarProvider`.
+  - Audited new calendar TMDB paths (`TmdbLibraryApi.calendarPage`/`calendarDetail` via `get()`) — all inherit the `0.2.1` proxy empty-key fix; audited `\p{Is...}` regex compatibility for Android 9 ICU — zero matches.
+- Verification evidence:
+  - Pristine `e780dc95` archive `git apply --check` & sequential `git apply` for `cinema.patch` + `cinema-danmaku.patch`: PASS.
+  - `scripts/cinema-prepare.py` (40 Sherpa removals verified) & `scripts/cinema-verify-inputs.py`: PASS; `scripts/tests/test_cinema_*.py`: 32/32 OK.
+  - Leanback ARMv7 targeted JVM unit tests: **275/275 PASS** (28 suites: `calendar.*` 133 including 5 new suites, `LibrarySourceVersionsTest` 9, `LibraryResumeTest` 6, `MovieSelectionTest` 6, `LibraryEpisodeSelectionTest` 20, `ExplicitEpisodeSelectionTest` 19, `SourceSelectionTest` 9, `playback.vod.*` 48, `TmdbLibraryApiTest` 21, `VodReviewScoreTest` 4).
+  - Mobile ARM64 targeted JVM unit tests: **269/269 PASS** (27 suites).
+- Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) verification of inline version cards, 3-source Airing Calendar, playback spectrum theme adaptation, and Release R8 build.
 - Next step: awaiting 小帅's explicit consent to `git commit` / `git push` / publish a new release.
 
 ## Not yet verified

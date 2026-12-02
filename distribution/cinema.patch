@@ -69,20 +69,22 @@ index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..4e342a29f533d40edb6efe421e4da1f0
      leanbackImplementation libs.androidautosize
      leanbackImplementation platform(libs.compose.bom)
 diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
-index 1550ef3cf534fd03821aebda8732ef66d84f3f22..de1f4666792c40fb50da3596ae8540a7dcff8c12 100644
+index 1550ef3cf534fd03821aebda8732ef66d84f3f22..16926ddede037eb6362dbb36021ef1c09f733859 100644
 --- a/app/proguard-rules.pro
 +++ b/app/proguard-rules.pro
-@@ -2,6 +2,9 @@
+@@ -2,6 +2,11 @@
  -keep class androidx.leanback.widget.** { *; }
  -keep class com.fongmi.quickjs.method.** { *; }
  -keep class com.fongmi.android.tv.bean.** { *; }
 +-keep class com.fongmi.android.tv.calendar.CalendarAccountToken { *; }
 +-keep class com.fongmi.android.tv.calendar.CalendarFollow { *; }
 +-keep enum com.fongmi.android.tv.calendar.CalendarProvider { *; }
++-keep enum com.fongmi.android.tv.calendar.CalendarFollowTarget { *; }
++-keep enum com.fongmi.android.tv.calendar.CalendarSort { *; }
  
  # Bundled Pine references this optional helper only on Android 15 previews with
  # hidden-API bypass enabled. ToastFilter disables that path on every API >= 30.
-@@ -15,10 +18,6 @@
+@@ -15,10 +20,6 @@
  # The independently compiled WEX JAR calls this logging API directly.
  -keep class com.orhanobut.logger.Logger { public *; }
  -keep interface com.orhanobut.logger.Printer { public *; }
@@ -93,7 +95,7 @@ index 1550ef3cf534fd03821aebda8732ef66d84f3f22..de1f4666792c40fb50da3596ae8540a7
  # Gson
  -keep class com.google.gson.** { *; }
  
-@@ -119,3 +118,5 @@
+@@ -119,3 +120,5 @@
  -keep class com.github.catvod.bean.Sub { *; }
  -keep class com.github.catvod.bean.Danmaku { *; }
  -keep class com.github.catvod.utils.Util { *; }
@@ -375,19 +377,19 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..b2b1844b7fc0ff2dd7b640766cdd6f73
      }
  
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java
-index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78fcfea9c6 100644
+index 8cc15f539b0a99d309c32719e647310fa803f19d..f0afe774deeb728c5da72e671efa7f6f31bf3d56 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java
-@@ -92,7 +92,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -95,7 +95,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
      private boolean episodesLoading, episodesError, resourcesError, renderQueued, cataloguePositioned, keptState;
      private boolean extrasRequested, extrasDemanded, showMore, resumeRequested, sourceSearching, pendingAutoplay, metadataError;
      private boolean identityLocked, playbackActive, manualPlayback, originalEpisodeSelection;
 -    private boolean focusRestorePending, restoreResourceFocus, fallbackPending, fallbackSeasonChanged, logoFallback;
 +    private boolean focusRestorePending, restoreResourceFocus, fallbackPending, fallbackSeasonChanged, logoFallback, resourcesMetadataDirty;
- 
- 
-     private final ActivityResultLauncher<Intent> player = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-@@ -186,7 +186,9 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+     private Vod versionsSource;
+     private LibrarySourceVersions versions;
+     private LibrarySourceVersions.Line versionLine;
+@@ -199,7 +199,9 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
              @Override public void onAction(String action, String itemKey) { handleAction(action, itemKey); }
              @Override public void onFocused(String itemKey) { handleFocus(itemKey); }
          });
@@ -398,8 +400,16 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
          focusAfterRender(restoreFocusKey);
      }
  
-@@ -464,8 +466,12 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
-     private void play(Vod manual, String focused) {
+@@ -468,6 +470,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+     private void openVersions(Vod source, boolean refresh) {
+         clearVersions(false);
+         resources.cancelSelection();
++        if (resourcesMetadataDirty) configureResources();
+         pendingAutoplay = fallbackPending = false;
+         App.removeCallbacks(warmSelection); linkPrefetch.clear(); preparedSource = null;
+         versionsSource = source; versionsLoading = true; identityLocked = true;
+@@ -584,8 +587,12 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+         clearVersions(false);
          if (resources.isSelecting()) {
              resources.cancelSelection(); pendingAutoplay = false;
 -            if ("play".equals(focused)) { updatePlay(); return; }
@@ -412,7 +422,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
          storePlaybackFocus(focused); identityLocked = true; manualPlayback = manual != null;
          originalEpisodeSelection = false; pendingAutoplay = true; App.removeCallbacks(warmSelection);
          if (metadataError) loadMetadata();
-@@ -627,9 +633,21 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -750,9 +757,21 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
  
  
      private boolean movie() {
@@ -434,7 +444,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
          return work.getFlags().stream().flatMap(flag -> flag.getEpisodes().stream()).noneMatch(episode ->
                  !episode.isGeneratedLabel() && episode.getLabel().isApiSafe());
      }
-@@ -678,7 +696,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -801,7 +820,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
              });
          } else {
              if (originalSource != null) {
@@ -443,7 +453,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
                      @Override public void onSuccess(TmdbLibraryApi.Page result) {
                          if (isInactive() || identityLocked || key != null) return;
                          Vod match = null;
-@@ -704,6 +722,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -827,6 +846,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
      }
  
      private void configureResources() {
@@ -451,7 +461,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
          linkPrefetch.clear(); preparedSource = null;
          resources.metadata(work.getName(), metadata == null ? (work.getOriginalName().isEmpty() ? List.of() : List.of(work.getOriginalName())) : metadata.aliases(),
                  work.getYear(), movie(), movie() ? null : selectedSeason, history, key == null ? originalSource : null);
-@@ -715,6 +734,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -838,6 +858,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
          work = source;
          bindWork(); renderOriginalEpisodes(source);
          if (!resources.isSelecting() && !playbackActive) { configureResources(); resources.refresh(); }
@@ -459,7 +469,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
          if (!identityLocked) loadMetadata();
      }
  
-@@ -827,8 +847,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -950,8 +971,7 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
          History incoming = history;
          if (incoming != null && (!Objects.equals(incoming.getMediaSeason(), playSeason)
                  || !Objects.equals(incoming.getMediaEpisode(), playNumber))) incoming = null;
@@ -469,7 +479,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
          Intent intent = VideoActivity.libraryIntent(this, source, reference, playSeason, playNumber, flag, episode, incoming);
          String token = linkPrefetch.handoff(reference, source, flag, episode);
          if (!token.isEmpty()) intent.putExtra("libraryPrefetch", token);
-@@ -838,9 +857,19 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
+@@ -961,9 +981,19 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
          updatePlay();
      }
  
@@ -488,14 +498,14 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
 +        if (resourcesMetadataDirty) { configureResources(); resources.refresh(); }
          updatePlay();
          if (source != null && !source.getFlags().isEmpty()) {
-             List<Flag> flags = source.getFlags();
-@@ -910,8 +939,11 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
-     }
+             openVersions(source);
+@@ -1026,8 +1056,11 @@ public final class LibraryDetailActivity extends BaseActivity implements Library
  
      @Override protected void onBackInvoked() {
--        if (resources != null && resources.isSelecting()) { resources.cancelSelection(); pendingAutoplay = false; updatePlay(); }
+         if (versionsSource != null) clearVersions(true);
+-        else if (resources != null && resources.isSelecting()) { resources.cancelSelection(); pendingAutoplay = false; updatePlay(); }
 -        else super.onBackInvoked();
-+        if (resources != null && resources.isSelecting()) {
++        else if (resources != null && resources.isSelecting()) {
 +            resources.cancelSelection(); pendingAutoplay = false;
 +            if (resourcesMetadataDirty) { configureResources(); resources.refresh(); }
 +            updatePlay();
@@ -504,7 +514,7 @@ index 1d6fc6d256b0d48371d4319fd54965a82e59ac2e..eb0b62fe5cf6f4729f72f6389bbe6c78
  
      @Override protected void onDestroy() {
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryNavigation.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryNavigation.java
-index a2d76775ee2d5b31f6dec42ae7dd80ef7374ec5e..d93a3f1e8577d0f6b3a0e0e78f49dd907a80bd3d 100644
+index 328249b93a897ac8ba1fea77309e839758176a56..f9558916ddceb5530bffab8311eacb6429529711 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryNavigation.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryNavigation.java
 @@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.activity;
@@ -538,13 +548,13 @@ index a2d76775ee2d5b31f6dec42ae7dd80ef7374ec5e..d93a3f1e8577d0f6b3a0e0e78f49dd90
 +    }
 +
      public static void keep(Activity activity, Keep keep, View poster) {
-         Vod item = new Vod(); item.setName(keep.getVodName()); item.setPic(keep.getVodPic());
-         DiscoverMediaKey key = DiscoverMediaKey.parse(keep.getMediaRef());
+         if (keep.getType() == Keep.TYPE_DISCOVER && com.fongmi.android.tv.calendar.CalendarLocalFollows.nativeProvider(keep.getKey()) != null) {
+             SearchActivity.start(activity, keep.getVodName());
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryResourcesController.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryResourcesController.java
-index e79046d0460e7734307f2e25407709b98ab102a3..bcf2cf1e8628eb9142321f1a3e5ca3653fb6221d 100644
+index 9e24a8812cc7d8b97fe8d55f482cf38d0578dcb1..b24e76fcab2601fc74823cc5f7a8f2a3db37f70a 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryResourcesController.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryResourcesController.java
-@@ -289,17 +289,30 @@ final class LibraryResourcesController {
+@@ -330,17 +330,30 @@ final class LibraryResourcesController {
              if (closed || !selecting || ticket != generation) return;
              pending = null;
              Vod selected = resolved.source();
@@ -581,7 +591,7 @@ index e79046d0460e7734307f2e25407709b98ab102a3..bcf2cf1e8628eb9142321f1a3e5ca365
              }
          }), problem -> App.post(() -> {
              if (closed || ticket != generation) return;
-@@ -320,19 +333,28 @@ final class LibraryResourcesController {
+@@ -361,19 +374,28 @@ final class LibraryResourcesController {
          return item;
      }
  
@@ -2276,10 +2286,10 @@ index f71f48df2e91787d98671a9dadf215a7543fa2fe..d609402425ffc60d6fde1a063491ec75
          const val KEY_AV3A = "av3a"
          const val KEY_DOLBY = "dolby"
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt
-index c0f24695a750aa9cfde074e3aa9231481d71fd5d..e66fd62ee45163c0ad179bc52f1ae994f4118877 100644
+index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b179044c16 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt
-@@ -341,7 +341,9 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -342,7 +342,9 @@ class JetStreamVodControlView @JvmOverloads constructor(
      }
  
      fun setCommand(key: String, title: CharSequence?, label: CharSequence?, visible: Boolean, selected: Boolean) {
@@ -2290,7 +2300,7 @@ index c0f24695a750aa9cfde074e3aa9231481d71fd5d..e66fd62ee45163c0ad179bc52f1ae994
          validateActiveGroup()
      }
  
-@@ -374,22 +376,6 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -375,22 +377,6 @@ class JetStreamVodControlView @JvmOverloads constructor(
  
      @Composable
      private fun JetStreamControls() {
@@ -2313,7 +2323,7 @@ index c0f24695a750aa9cfde074e3aa9231481d71fd5d..e66fd62ee45163c0ad179bc52f1ae994
          JetStreamTheme {
              Box(Modifier.fillMaxSize()) {
                  AnimatedVisibility(
-@@ -405,7 +391,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -406,7 +392,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
                  ) {
                      JetStreamControlScrim(modifier = Modifier.fillMaxSize()) {
                          InfoOverlay()
@@ -2322,7 +2332,7 @@ index c0f24695a750aa9cfde074e3aa9231481d71fd5d..e66fd62ee45163c0ad179bc52f1ae994
                      }
                  }
                  AnimatedVisibility(
-@@ -429,7 +415,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -430,7 +416,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
      }
  
      @Composable
@@ -2331,7 +2341,7 @@ index c0f24695a750aa9cfde074e3aa9231481d71fd5d..e66fd62ee45163c0ad179bc52f1ae994
          Column(
              modifier = Modifier
                  .align(Alignment.BottomCenter)
-@@ -437,16 +423,30 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -438,16 +424,30 @@ class JetStreamVodControlView @JvmOverloads constructor(
                  .padding(horizontal = 48.dp)
                  .padding(top = 8.dp, bottom = 36.dp)
          ) {
@@ -4504,10 +4514,10 @@ index 997ba8ed7e4b53d7b171d0f2d6a70d28582b40de..c43c3e6b1bdb5b2bddbab73e9f2cc2e7
  
      private static Call newCall(Row row, HttpUrl url, Object tag) {
 diff --git a/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java b/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java
-index 1dbce444041455cb0d7369b1bb803439a9ce3b74..040b4d519ce80c4e3da61da9b6f396f7ef12829e 100644
+index 34463d5a059a0ff1fa939560a242a48f3d1ad725..546ea31fe91e388a723f6f7f919f03bdbecb5de4 100644
 --- a/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java
 +++ b/app/src/main/java/com/fongmi/android/tv/api/TmdbLibraryApi.java
-@@ -146,6 +146,19 @@ public final class TmdbLibraryApi {
+@@ -182,6 +182,19 @@ public final class TmdbLibraryApi {
          }
      }
  
@@ -4527,7 +4537,7 @@ index 1dbce444041455cb0d7369b1bb803439a9ce3b74..040b4d519ce80c4e3da61da9b6f396f7
      private static <T> void get(String path, Map<String, String> params, String apiKey, Object tag, Parser<T> parser, Listener<T> listener) {
          Pending pending = new Pending(tag);
          REQUESTS.compute(tag, (unused, active) -> {
-@@ -153,15 +166,11 @@ public final class TmdbLibraryApi {
+@@ -189,15 +202,11 @@ public final class TmdbLibraryApi {
              active.add(pending);
              return active;
          });
@@ -4891,7 +4901,7 @@ index 69ddd85063a3024140f781f11b05c1c4a0bcd479..c05135bf22e2fd855cc69c34a09fa696
      }
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/bean/Vod.java b/app/src/main/java/com/fongmi/android/tv/bean/Vod.java
-index 866d3379ab05e6017ca3172b3ffe064ba485891c..ef13332e6e0bcac474122679133af144887fd892 100644
+index 0fda26c388124f21974de58558d3b3b6d11b490e..c2c0ba2788f1fd52d5025824ccfe13d0a82caa1c 100644
 --- a/app/src/main/java/com/fongmi/android/tv/bean/Vod.java
 +++ b/app/src/main/java/com/fongmi/android/tv/bean/Vod.java
 @@ -82,6 +82,10 @@ public class Vod implements Parcelable, Diffable<Vod> {
@@ -4926,7 +4936,7 @@ index 866d3379ab05e6017ca3172b3ffe064ba485891c..ef13332e6e0bcac474122679133af144
 +    }
 +
      public String getBackdrop() {
-         return TextUtils.isEmpty(backdrop) ? getPic() : backdrop.trim();
+         return backdrop == null || backdrop.isEmpty() ? getPic() : backdrop.trim();
      }
 @@ -467,6 +480,7 @@ public class Vod implements Parcelable, Diffable<Vod> {
          dest.writeString(this.vodActor);
