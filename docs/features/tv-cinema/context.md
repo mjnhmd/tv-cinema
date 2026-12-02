@@ -446,6 +446,30 @@
     - Instrumentation tests: `PosterTitleMarqueeTest` (3/3) + `PlaybackOwnershipAndroidTest` (11/11) = `OK (14 tests)`.
 - Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) verification after OTA upgrade to `0.2.1`.
 
+## Implemented — Direct fullscreen continue-watching and Media Library resume fixes — 2026-12-03
+- User report from Xiaomi TV (`MiTV-MFTP0`, Android 9 / API 28, `0.2.1`) + ZSpace NAS sink logs (`20261202.log`, `20261201.log`):
+  - Clicking "继续播放" in Media Library mode opened `LibraryDetailActivity` instead of resuming playback directly, triggered a 15+ site spider search, demanded manual source selection, and failed to play even when clicking the detail page's "继续播放" button.
+- Root causes confirmed in logs & code:
+  1. `LibraryNavigation.history()` always routed to `LibraryDetailActivity.resume()` in `ExperienceMode.LIBRARY`, flashing the detail page and running a full cross-site search storm.
+  2. For non-TMDB history (`key == null`), `LibraryDetailActivity.resume()` initialized `work` with empty `flags`; `movie()` evaluated `[].stream().noneMatch(...) == true`, launching `play(work, "play")` with `movie=true` and `target=null` in parallel with `resources.browse(originalSource)` (doubling Quark `drive-pc.quark.cn/.../detail` calls) while `SmartSourceSelector.selectMovie()` rejected refreshed Quark `stoken` URLs and multi-episode shares.
+  3. On `2026-12-02 23:31:46`, `browse()` returned 235ms before `attempt(work)`; `onSourceDetail()` skipped `configureResources()` because `resources.isSelecting()` was `true`, permanently freezing `LibraryResourcesController.movie = true` so subsequent "继续播放" clicks sent every source into `selectMovie()`, hung until `jennyhow.com` timed out, and focused the source list.
+- User chose **Plan A** (direct fullscreen resume + fix all underlying detail-page resume bugs):
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryNavigation.java`: in `history()`, when `ExperienceSettings.usesLibrary()` and `canResumeDirectly(history)` (non-empty `siteKey`/`vodId` and site configured in `VodConfig` or `SiteApi.PUSH`), launch `VideoActivity.resumeFullscreen(activity, history)` directly; otherwise fall back to `LibraryDetailActivity.resume(activity, history)`.
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java`: added `directResumeIntent()` / `resumeFullscreen()` / `isDirectFullscreen()` (dedicated `directFullscreen` extra so `onChange()` and error paths do not assume a parent `LibraryDetailActivity`), enter fullscreen immediately with loading spinner in `checkCast()`, exit directly on Back in `onBackInvoked()`, and keep `mHistory.mediaEpisode`/`mediaSeason` synced on episode switch when `mediaRef` is present.
+  - `app/src/main/java/com/fongmi/android/tv/source/SmartSourceSelector.java`: added 4-arg `selectMovie(Vod, savedUrl, savedName, preferredFlag)` falling back to a unique non-preview exact-name match on `preferredFlag` (or all flags when preferred is empty/absent) after cloud `stoken` refresh, without guessing duplicate filenames with different URLs.
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryResourcesController.java`: passed non-generated `savedName` to `selectMovie()`, added `selectLibraryEpisode()` fallback for refreshed URLs / ambiguous part filenames (`[17.01MB] E01 【P2】TC1(2).mp4`) when saved coordinates match or `mediaEpisode == null`, and hydrated `sources` + notified `listener.onSourceDetail()` from fresh non-preview `attempt()` on `originalKey`.
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java`: added `resourcesMetadataDirty` flush (`play()`, `onSelectionFailed()`, `onBackInvoked()`) so `movie` cannot freeze at `true`; added `isMovieWork()` using `history` episode evidence before hydration; skipped redundant `resources.browse()` and wasted `TmdbLibraryApi.search()` on direct source resume; added `matchesOriginalHistory()` to preserve resume progress across refreshed cloud URLs.
+- Patch & overlay sync (local working tree only — NOT committed/pushed):
+  - `distribution/cinema.patch` (115 sections, `cinemaPatchSha256` → `2e1cb4618adcad705c6c03511764b9131c3370debadbb7028be67ac7acdc7409`).
+  - Added overlay `distribution/overlay/LibraryResumeTest.java` (6 JVM tests, registered in `leanbackOnlyUnitTests` in `app/build.gradle`; `distribution/baseline.json` copies `129 → 130`).
+- Verification evidence:
+  - Pristine `17c4ff7d` archive `git apply --check` & `git apply` for `distribution/cinema.patch` + `distribution/cinema-danmaku.patch`: PASS.
+  - `scripts/cinema-prepare.py` & `scripts/cinema-verify-inputs.py`: PASS; `scripts/tests/test_cinema_*.py`: 32/32 OK.
+  - Leanback ARMv7 targeted JVM unit tests (`:app:testLeanbackArmeabi_v7aDebugUnitTest`): 108/108 PASS (11 suites including `LibraryResumeTest` 6/6, `MovieSelectionTest` 6/6, `LibraryEpisodeSelectionTest` 20/20, `ExplicitEpisodeSelectionTest` 19/19, `SourceSelectionTest` 9/9, `playback.vod.*` 48/48).
+  - Mobile ARM64 targeted JVM unit tests (`:app:testMobileArm64_v8aDebugUnitTest`): 102/102 PASS (10 suites).
+- Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) verification of direct fullscreen continue-watching, Back exit, Quark refreshed-token resume, and detail-page "继续播放" fallback.
+- Next step: awaiting 小帅's explicit consent to `git commit` / `git push` / publish a new release.
+
 ## Not yet verified
 - Android 9 installation and hardware decoding on the user's ARMv7 television.
 - Real-device frame pacing, heap pressure, remote behavior and long-session playback.
