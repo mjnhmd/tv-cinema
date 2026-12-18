@@ -7770,7 +7770,7 @@ index 921c667cbc030e67af192595786026e0fc8ac85d..56849aac436d43b4677183380371a59e
      public abstract List<History> find(int cid, long createTime);
  
 diff --git a/app/src/main/java/com/fongmi/android/tv/model/BoundedSearchBatch.java b/app/src/main/java/com/fongmi/android/tv/model/BoundedSearchBatch.java
-index 61902bb6086fc2427c7187f6a9e640eb7bb8eec8..4e46018ec3ba89cbd7239153ed517272e1693095 100644
+index 61902bb6086fc2427c7187f6a9e640eb7bb8eec8..b71f67a0583749a60fc5020129561b7f603b0ffd 100644
 --- a/app/src/main/java/com/fongmi/android/tv/model/BoundedSearchBatch.java
 +++ b/app/src/main/java/com/fongmi/android/tv/model/BoundedSearchBatch.java
 @@ -29,6 +29,8 @@ final class BoundedSearchBatch<S, R> {
@@ -7827,7 +7827,7 @@ index 61902bb6086fc2427c7187f6a9e640eb7bb8eec8..4e46018ec3ba89cbd7239153ed517272
          pending = null;
          READY.remove(this);
          for (Work work : active) work.cancel();
-@@ -112,13 +129,22 @@ final class BoundedSearchBatch<S, R> {
+@@ -112,35 +129,83 @@ final class BoundedSearchBatch<S, R> {
          }
  
          @Override public void run() {
@@ -7856,7 +7856,16 @@ index 61902bb6086fc2427c7187f6a9e640eb7bb8eec8..4e46018ec3ba89cbd7239153ed517272
              }
              R result = null;
              Throwable failure = null;
-@@ -130,17 +156,52 @@ final class BoundedSearchBatch<S, R> {
++            boolean failureTimedOut = false;
+             Runnable restore = timeout.enter();
+             try { result = factory.apply(source).call(); }
+-            catch (Throwable error) { failure = error instanceof Exception exception ? timeout.redactFailure(exception) : error; }
++            catch (Throwable error) {
++                failureTimedOut = isTimeoutFailure(error);
++                failure = error instanceof Exception exception ? timeout.redactFailure(exception) : error;
++            }
+             finally { restore.run(); }
+             long elapsed = timeout.elapsedMillis();
              boolean deliver;
              synchronized (GATE) {
                  // Discard late computation even if scheduling was delayed; human input is excluded.
@@ -7864,7 +7873,7 @@ index 61902bb6086fc2427c7187f6a9e640eb7bb8eec8..4e46018ec3ba89cbd7239153ed517272
 -                        && (parentDeadline == null || !parentDeadline.isExpired());
 +                boolean timedOut = cancelled || timeout.isExpired()
 +                        || (parentDeadline != null && parentDeadline.isExpired());
-+                if (generation == epoch && (timedOut || isTimeoutFailure(failure))) hadTimeout = true;
++                if (generation == epoch && (timedOut || failureTimedOut)) hadTimeout = true;
 +                deliver = generation == epoch && !timedOut;
                  timeout.close();
 +                thread = null;
@@ -10637,10 +10646,10 @@ index a57a74434068da1919d9fb887bc70f764f68a9dc..dc1af6a6947148c4d3cb7608684de38e
 +    }
  }
 diff --git a/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java b/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java
-index 10a561108e7a33e7235a43ee6027e07a43feb9af..fa193af96cbfbaa69cef2f784fcc2382049eea5e 100644
+index 10a561108e7a33e7235a43ee6027e07a43feb9af..f9014f3c5c9609334bc988d90ac8496d6efdaef3 100644
 --- a/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java
 +++ b/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java
-@@ -179,6 +179,103 @@ public class BoundedSearchBatchTest {
+@@ -179,6 +179,129 @@ public class BoundedSearchBatchTest {
          } finally { release.countDown(); batch.stop(); }
      }
  
@@ -10727,6 +10736,32 @@ index 10a561108e7a33e7235a43ee6027e07a43feb9af..fa193af96cbfbaa69cef2f784fcc2382
 +            assertTrue(socketTimeoutDone.await(3, TimeUnit.SECONDS));
 +            assertFalse("Early SocketTimeoutException must report allFinished=false", socketTimeoutFlag.get());
 +
++            // Timeout thrown after CallTimeout input-dialog suspension (where redactFailure wraps exception) -> still complete(false).
++            CountDownLatch redactedTimeoutDone = new CountDownLatch(1);
++            java.util.concurrent.atomic.AtomicBoolean redactedTimeoutFlag = new java.util.concurrent.atomic.AtomicBoolean(true);
++            java.util.concurrent.atomic.AtomicReference<Throwable> deliveredFailure = new java.util.concurrent.atomic.AtomicReference<>();
++            batch.start(sites(2), source -> () -> {
++                if (source == 1) {
++                    Runnable resume = CallTimeout.suspendCurrent();
++                    resume.run();
++                    throw new java.net.SocketTimeoutException("read timed out after secret input");
++                }
++                return source;
++            }, new BoundedSearchBatch.Observer<>() {
++                @Override public void success(Integer source, Integer result, long elapsed) {}
++                @Override public void failure(Integer source, Throwable error, long elapsed) {
++                    deliveredFailure.set(error);
++                }
++                @Override public void complete(boolean allFinished) {
++                    redactedTimeoutFlag.set(allFinished);
++                    redactedTimeoutDone.countDown();
++                }
++            }, 2000);
++            assertTrue(redactedTimeoutDone.await(3, TimeUnit.SECONDS));
++            assertFalse("Redacted SocketTimeoutException after input wait must still report allFinished=false",
++                    redactedTimeoutFlag.get());
++            assertNotNull("Observer failure must still receive redacted exception", deliveredFailure.get());
++
 +            // All sources finish cleanly -> complete(true).
 +            batch.start(sites(2), source -> () -> source, new BoundedSearchBatch.Observer<>() {
 +                @Override public void success(Integer source, Integer result, long elapsed) {}
@@ -10773,7 +10808,7 @@ index 292ef8e6da74200c26f996d73c264a6b958d9198..e95ca2458e82bd753aa27c3749c2cd72
          VodPlayRequest request = VodPlayRequest.create("site", new Flag("line"), Episode.create("one", "id"));
          assertTrue(request.matches(VodPlayRequest.create("site", new Flag("line"), Episode.create("renamed", "id"))));
 diff --git a/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java b/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java
-index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87cf721136 100644
+index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd3768d1f9c4d 100644
 --- a/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java
 +++ b/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java
 @@ -2,10 +2,18 @@ package com.fongmi.android.tv.playback.vod;
@@ -10819,7 +10854,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87
      @Test
      public void shouldCaptureCurrentPositionBeforeStoppingAndRequestingRefresh() {
          Fixture fixture = new Fixture();
-@@ -116,11 +138,416 @@ public class VodPlaybackControllerTest {
+@@ -116,11 +138,434 @@ public class VodPlaybackControllerTest {
          assertEquals("episode-2", fixture.request.getId());
      }
  
@@ -10947,7 +10982,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87
 +    }
 +
 +    @Test
-+    public void shouldRejectTrailerWhenUnnumberedFeatureSwitchesToTrailerOnlySite() {
++    public void shouldRejectTrailerWhenUnnumberedFeatureSwitchesToTrailerOnlySite() throws Exception {
 +        Fixture fixture = new Fixture();
 +        Flag movieFlag = Flag.create("lineA");
 +        Episode feature = Episode.create("正片", "a-feature");
@@ -10982,19 +11017,37 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87
 +        assertNotNull("Trailer-only site must enter missing-episode flow", fixture.missingEpisodeTarget);
 +        assertNull("Must NOT auto-play trailer for feature film", fixture.request);
 +
-+        // Reloading Site B with a navigation-only playlist, then reloading trailer-only detail must STILL never play the trailer.
++        // Reloading Site B with a real navigation-only playlist (>=5 categories + >=4 category paths), then reloading trailer-only detail must STILL never play the trailer.
 +        Vod navOnly = new Vod();
 +        navOnly.setSite(Site.get("site_b", "Site B"));
 +        navOnly.setId("vod_b");
 +        navOnly.setName("Movie");
 +        Flag navFlag = Flag.create("分类");
-+        navFlag.getEpisodes().add(Episode.create("电影", "nav-1"));
-+        navFlag.getEpisodes().add(Episode.create("电视剧", "nav-2"));
-+        navFlag.getEpisodes().add(Episode.create("综艺", "nav-3"));
-+        navFlag.getEpisodes().add(Episode.create("动漫", "nav-4"));
++        navFlag.getEpisodes().add(Episode.create("喜剧片", "https://site-b.example/xijupian/1"));
++        navFlag.getEpisodes().add(Episode.create("动作片", "https://site-b.example/dongzuopian/2"));
++        navFlag.getEpisodes().add(Episode.create("爱情片", "https://site-b.example/aiqingpian/3"));
++        navFlag.getEpisodes().add(Episode.create("科幻片", "https://site-b.example/kehuanpian/4"));
++        navFlag.getEpisodes().add(Episode.create("恐怖片", "https://site-b.example/kongbupian/5"));
++        assertTrue("Fixture must genuinely trigger NavigationPlaylistGuard",
++                com.fongmi.android.tv.source.NavigationPlaylistGuard.isNavigationList(navFlag));
 +        navOnly.setFlags(Collections.singletonList(navFlag));
 +        fixture.missingEpisodeTarget = null;
-+        fixture.controller.onDetailResult(Result.vod(navOnly));
++        java.lang.reflect.Field appInstance = com.fongmi.android.tv.App.class.getDeclaredField("instance");
++        appInstance.setAccessible(true);
++        Object previousApp = appInstance.get(null);
++        try {
++            appInstance.set(null, new com.fongmi.android.tv.App() {
++                @Override public android.content.res.Resources getResources() {
++                    return new android.content.res.Resources(null, null, null) {
++                        @Override public String getString(int id) { return "playlist-invalid"; }
++                    };
++                }
++            });
++            fixture.controller.onDetailResult(Result.vod(navOnly));
++        } finally {
++            appInstance.set(null, previousApp);
++        }
++        assertNotNull("Navigation-only reload must preserve manual-switch missing state", fixture.missingEpisodeTarget);
 +        assertNull("Navigation-only reload must not start playback", fixture.request);
 +
 +        fixture.missingEpisodeTarget = null;
@@ -11236,7 +11289,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87
          long playerPosition;
          long positionAtStop;
          long positionAtRequest;
-@@ -129,6 +556,7 @@ public class VodPlaybackControllerTest {
+@@ -129,6 +574,7 @@ public class VodPlaybackControllerTest {
          VodPlayRequest request;
  
          Fixture() {
@@ -11244,7 +11297,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87
              history.setVodRemarks("Episode 1");
              history.setEpisodeUrl("episode-1");
              history.setOpening(C.TIME_UNSET);
-@@ -139,12 +567,18 @@ public class VodPlaybackControllerTest {
+@@ -139,12 +585,18 @@ public class VodPlaybackControllerTest {
              flag.getEpisodes().add(Episode.create("Episode 1", "episode-1"));
              flag.getEpisodes().add(secondEpisode);
              flag.toggle(true, flag.getEpisodes().get(0));
@@ -11264,7 +11317,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..d01dfb8c17e6293669f450620c2deb87
                              case "isPlayerEmpty": return playerEmpty;
                              case "isTimeshiftPlayback": return timeshift;
                              case "getPlayerPosition":
-@@ -152,14 +586,23 @@ public class VodPlaybackControllerTest {
+@@ -152,14 +604,23 @@ public class VodPlaybackControllerTest {
                                  return playerPosition;
                              case "stopPlaybackForRefresh":
                                  calls.add("stop");
