@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Parcel;
@@ -15,6 +16,7 @@ import android.text.TextUtils;
 import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -109,7 +111,9 @@ public final class CinemaSearchCardAndroidTest {
             assertEquals(2, title.getLayout().getLineCount());
             assertEquals(2, title.getMaxLines());
             assertEquals(0, title.getLayout().getEllipsisCount(1));
-            assertTrue(title.getLeft() >= first.view.findViewById(R.id.poster).getRight());
+            Rect titleRect = boundsIn(first.view, title);
+            Rect posterRect = boundsIn(first.view, first.view.findViewById(R.id.poster));
+            assertTrue(titleRect.left >= posterRect.right);
             assertTrue(first.view.requestFocus());
         });
         instrumentation.waitForIdleSync();
@@ -365,10 +369,21 @@ public final class CinemaSearchCardAndroidTest {
         assertTrue(info.isShown());
         assertTrue(remark.isShown());
         assertTrue(source.isShown());
-        assertTrue("Metadata sits to the right of the poster", source.getLeft() >= poster.getRight());
-        assertTrue("Metadata lines use separate vertical space", source.getBottom() <= remark.getTop());
-        assertTrue("Info stays above remark", info.getBottom() <= remark.getTop());
-        assertTrue("Site and info sit side-by-side without overlap", source.getRight() <= info.getLeft());
+        Rect posterRect = boundsIn(holder.view, poster);
+        Rect infoRect = boundsIn(holder.view, info);
+        Rect remarkRect = boundsIn(holder.view, remark);
+        Rect sourceRect = boundsIn(holder.view, source);
+        assertTrue("Metadata sits to the right of the poster", sourceRect.left >= posterRect.right);
+        assertTrue("Metadata lines use separate vertical space", sourceRect.bottom <= remarkRect.top);
+        assertTrue("Info stays above remark", infoRect.bottom <= remarkRect.top);
+        assertTrue("Site and info sit side-by-side without overlap", sourceRect.right <= infoRect.left);
+    }
+
+    private static Rect boundsIn(View root, View child) {
+        Rect rect = new Rect();
+        child.getDrawingRect(rect);
+        ((ViewGroup) root).offsetDescendantRectToMyCoords(child, rect);
+        return rect;
     }
 
     private int dp(int value) { return Math.round(value * activity.getResources().getDisplayMetrics().density); }

@@ -1,8 +1,11 @@
 package com.fongmi.android.tv.ui.custom;
 
+import com.fongmi.android.tv.Constant;
+
 /**
  * Context-aware skip intro / outro policy for fullscreen Long-Down remote shortcut.
- * Pure Java so JVM tests verify every time window without Android runtime coupling.
+ * Synchronized with Constant.getOpEdLimit(duration) so marked points are always enforceable
+ * by PlayerManager.canSetOpening / canSetEnding and VodEndingPolicy.
  */
 public final class CinemaSkipShortcut {
 
@@ -40,25 +43,29 @@ public final class CinemaSkipShortcut {
         long clampedPos = Math.min(positionMs, durationMs);
         long safeOpening = Math.max(0L, openingMs);
         long safeEnding = Math.max(0L, endingMs);
+        long opEdLimit = Constant.getOpEdLimit(durationMs);
 
-        long introLimit = Math.min(durationMs / 2L, Math.max(INTRO_WINDOW_MS, safeOpening + GRACE_MS));
-        if (clampedPos < introLimit) {
-            if (safeOpening > clampedPos + SKIP_DELTA_MS && safeOpening < durationMs) {
-                return new Decision(Action.SKIP_INTRO, safeOpening);
-            }
-            if (clampedPos >= MIN_MARK_MS) {
+        long introMarkLimit = Math.min(durationMs / 2L, Math.min(INTRO_WINDOW_MS, opEdLimit));
+        long introSkipLimit = Math.min(durationMs / 2L, Math.max(introMarkLimit, safeOpening + GRACE_MS));
+        if (safeOpening > 0L && safeOpening <= opEdLimit && clampedPos < introSkipLimit
+                && safeOpening > clampedPos + SKIP_DELTA_MS && safeOpening < durationMs) {
+            return new Decision(Action.SKIP_INTRO, safeOpening);
+        }
+        if (clampedPos < introMarkLimit) {
+            if (clampedPos >= MIN_MARK_MS && clampedPos <= opEdLimit) {
                 return new Decision(Action.MARK_INTRO, clampedPos);
             }
             return new Decision(Action.OPEN_SKIP_SETTINGS, 0L);
         }
 
         long remaining = durationMs - clampedPos;
-        long outroLimit = Math.min(durationMs / 2L, Math.max(OUTRO_WINDOW_MS, safeEnding + GRACE_MS));
-        if (remaining <= outroLimit) {
-            if (safeEnding > 0L) {
-                return new Decision(Action.SKIP_OUTRO_NEXT, safeEnding);
-            }
-            if (remaining >= MIN_MARK_MS) {
+        long outroMarkLimit = Math.min(durationMs / 2L, Math.min(OUTRO_WINDOW_MS, opEdLimit));
+        long outroSkipLimit = Math.min(durationMs / 2L, Math.max(outroMarkLimit, safeEnding + GRACE_MS));
+        if (safeEnding > 0L && safeEnding <= opEdLimit && remaining <= outroSkipLimit) {
+            return new Decision(Action.SKIP_OUTRO_NEXT, safeEnding);
+        }
+        if (remaining <= outroMarkLimit) {
+            if (remaining >= MIN_MARK_MS && remaining <= opEdLimit) {
                 return new Decision(Action.MARK_OUTRO, remaining);
             }
             return new Decision(Action.OPEN_SKIP_SETTINGS, 0L);

@@ -52,7 +52,8 @@ public final class CinemaEpisodePanelAndroidTest {
                 .putExtra("key", "push_agent").putExtra("id", Uri.fromFile(fixture).toString())
                 .putExtra("name", "选集布局回归").putExtra("pic", "")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        await(() -> binding() != null, "activity binding");
+        await(() -> binding() != null && progress().isContent() && episodes().getHeight() > 0,
+                "initial push_agent detail loaded");
 
         List<Flag> flags = new ArrayList<>();
         Flag main = new Flag("main");
