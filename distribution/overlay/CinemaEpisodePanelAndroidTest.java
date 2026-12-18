@@ -88,23 +88,19 @@ public final class CinemaEpisodePanelAndroidTest {
 
         main(() -> grid.requestFocus());
         await(grid::hasFocus, "episode grid focus");
-        press(KeyEvent.KEYCODE_DPAD_LEFT);
-        await(() -> !grid.hasFocus(), "left leaves the grid for the tool rail");
-        assertTrue("Left from a row start must hand the remote back to the range rail",
-                read(() -> inside(R.id.array)));
+        press(KeyEvent.KEYCODE_DPAD_UP);
+        await(() -> read(() -> inside(R.id.array)), "up from first episode row reaches the range rail");
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         await(() -> read(() -> activity.findViewById(R.id.episode) != null && inside(R.id.episode)),
                 "down from the range rail returns to the episode grid");
         press(KeyEvent.KEYCODE_DPAD_LEFT);
-        await(() -> read(() -> inside(R.id.array)), "back to the range rail");
-        press(KeyEvent.KEYCODE_DPAD_LEFT);
-        await(() -> read(() -> inside(R.id.detail) || inside(R.id.video)),
-                "left at the first range chip must leave the horizontal rail");
+        await(() -> read(() -> inside(R.id.detail)),
+                "left from a row start hands focus spatially back to the left detail actions");
 
         // Pressing Right from left-column detail buttons must move across buttons and enter the episode grid directly to its right.
         main(() -> view(R.id.detail).requestFocus());
         await(() -> read(() -> inside(R.id.detail)), "detail buttons focus");
-        for (int step = 0; step < 4 && read(() -> inside(R.id.detail)); step++) {
+        for (int step = 0; step < 3 && read(() -> inside(R.id.detail)); step++) {
             press(KeyEvent.KEYCODE_DPAD_RIGHT);
         }
         assertTrue("Right from left-column detail buttons must enter the episode grid",

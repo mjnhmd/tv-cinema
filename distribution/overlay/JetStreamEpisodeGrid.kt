@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fongmi.android.tv.ui.components.TvActionButton
+import com.fongmi.android.tv.ui.components.TvFocusStyle
 import com.fongmi.android.tv.ui.theme.JetStreamFontFamily
 import com.fongmi.android.tv.ui.theme.JetStreamTheme
 
@@ -233,9 +234,11 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
             val titles = remember(snapshot) {
                 snapshot.map { title -> title.replace('\n', ' ').replace('\r', ' ') }
             }
-            // Fixed warm accent: focus stays a white outline, so "playing" must not share it.
-            val accent = Color(0xFFE6B450)
-            val widths = remember(titles, density.density, density.fontScale, measurer, selectedIndex) {
+            // Semantic two-color separation: Emerald Green = playing, Amber Gold border = D-pad focus.
+            val playingAccent = TvFocusStyle.SelectedAccent
+            val playingFill = TvFocusStyle.SelectedContainer
+            val playingBorder = TvFocusStyle.SelectedBorder
+            val measuredWidths = remember(titles, density.density, density.fontScale, measurer, selectedIndex) {
                 val padding = with(density) { 20.dp.roundToPx() }
                 val minimum = with(density) { 48.dp.roundToPx() }
                 val badge = with(density) { 13.dp.roundToPx() }
@@ -252,6 +255,13 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val rowWidth = with(density) { (maxWidth - 12.dp).roundToPx() }.coerceAtLeast(1)
                 val gap = with(density) { SPACING_DP.dp.roundToPx() }
+                val uniformThreshold = with(density) { 78.dp.roundToPx() }
+                val uniformCell = ((rowWidth - gap * 5) / 6).coerceAtLeast(with(density) { 64.dp.roundToPx() })
+                val widths = remember(measuredWidths, rowWidth, gap, uniformThreshold, uniformCell) {
+                    val allShort = measuredWidths.size >= 4 && measuredWidths.all { it <= uniformThreshold }
+                    if (allShort && uniformCell <= rowWidth) List(measuredWidths.size) { maxOf(uniformCell, measuredWidths[it]) }
+                    else measuredWidths
+                }
                 val rows = remember(widths, rowWidth, gap) {
                     JetStreamEpisodeGridPolicy.layout(widths, rowWidth, gap)
                 }
@@ -311,8 +321,8 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
                                         TvActionButton(
                                             onClick = { clickChip(index) },
                                             selected = index == selectedIndex,
-                                            selectedColor = accent.copy(alpha = 0.24f),
-                                            selectedBorder = accent.copy(alpha = 0.8f),
+                                            selectedColor = playingFill,
+                                            selectedBorder = playingBorder,
                                             focusedScale = 1f,
                                             modifier = Modifier.width(with(density) { row.widths[column].toDp() })
                                                 .height(CELL_HEIGHT_DP.dp)
@@ -333,7 +343,7 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
                                             if (index == selectedIndex) {
                                                 Text(
                                                     text = "▶",
-                                                    color = accent,
+                                                    color = playingAccent,
                                                     fontSize = 9.sp,
                                                     lineHeight = 12.sp
                                                 )
@@ -341,8 +351,8 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
                                             }
                                             Text(
                                                 text = titles[index],
-                                                color = if (index == selectedIndex) accent else Color.Unspecified,
-                                                modifier = if (chipFocused && windowFocused && widths[index] > rowWidth) {
+                                                color = if (index == selectedIndex) playingAccent else Color.Unspecified,
+                                                modifier = if (chipFocused && windowFocused && measuredWidths[index] > rowWidth) {
                                                     Modifier.basicMarquee(
                                                         iterations = Int.MAX_VALUE,
                                                         animationMode = MarqueeAnimationMode.Immediately
@@ -366,7 +376,7 @@ class JetStreamEpisodeGrid @JvmOverloads constructor(
     }
 
     private companion object {
-        private const val CELL_HEIGHT_DP = 48
+        private const val CELL_HEIGHT_DP = 42
         private const val SPACING_DP = 8
         private const val VERTICAL_PADDING_DP = 4
     }
