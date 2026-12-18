@@ -487,7 +487,28 @@
   - Leanback ARMv7 targeted JVM unit tests: **275/275 PASS** (28 suites: `calendar.*` 133 including 5 new suites, `LibrarySourceVersionsTest` 9, `LibraryResumeTest` 6, `MovieSelectionTest` 6, `LibraryEpisodeSelectionTest` 20, `ExplicitEpisodeSelectionTest` 19, `SourceSelectionTest` 9, `playback.vod.*` 48, `TmdbLibraryApiTest` 21, `VodReviewScoreTest` 4).
   - Mobile ARM64 targeted JVM unit tests: **269/269 PASS** (27 suites).
 - Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) verification of inline version cards, 3-source Airing Calendar, playback spectrum theme adaptation, and Release R8 build.
-- Next step: awaiting 小帅's explicit consent to `git commit` / `git push` / publish a new release.
+- Delivered: committed & pushed as `0d3c33c9eb9bcca4e92bb07009a01a906ecd4573` to `origin/fongmi` (remote SHA verified identical).
+- Published Release **`TV Cinema 0.2.2`** (`code=219394135`, tag `build-46931036130-1`, `Latest`, GitHub Actions run `46931036130` — `build` 16m19s + `publish` 18s both green; `https://github.com/mjnhmd/tv-cinema/releases/tag/build-46931036130-1`):
+  - TV ARMv7: `leanback-armeabi_v7a-coexist.apk` (`79,453,333 B`, SHA-256 `8cb2eb5b46c614ff6b27cd049fc5f144dc7f05029e50737b7521faa939c19e43`) + `leanback-coexist.json` (`52e6b53e1edebf63b6150f4ef13664febdeaa557c5d6a77886d73f1c5154af2b`); downloaded asset matches manifest byte-for-byte, `cinema-ci.py verify-apk` PASS (`package=com.mjnhmd.tvcinema code=219394135 name=0.2.2 minSdk=24 abi=armeabi-v7a signer=d405dcab...bdc5`), `cinema-packaging.py` PASS (38 stripped native libs, 2 test-free Python archives).
+  - Phone ARM64: `mobile-arm64_v8a-coexist.apk` (`75,668,995 B`, SHA-256 `729e4dbd1de3dbd8b4ab271b1f76862b77352eab6af6d5273097ae6178e8a709`) + `mobile-coexist.json` (`8e807116c92961cf0cee135151df1898598c3017c99b169feeb17ab6911b4ff7`); downloaded asset matches manifest byte-for-byte, `cinema-ci.py verify-apk` PASS (`package=com.mjnhmd.tvcinema code=219394135 name=0.2.2 minSdk=24 abi=arm64-v8a signer=d405dcab...bdc5`), `cinema-packaging.py` PASS (34 stripped native libs, 2 test-free Python archives).
+
+## Implemented — Restore classic multi-source search and two-column detail mode — 2026-12-18
+- User report: the `0.2.x` Media Library search (`LibrarySearchActivity`) and detail (`LibraryDetailActivity`) pages were confusing and made it unclear how to see all available sources, pick one, switch lines (`flag`), and select episodes. Requested restoring the pre-`0.2.0` workflow while keeping the compact poster home and underlying `0.2.2` improvements.
+- Root cause: `0.2.0` introduced `ExperienceMode` defaulting installs and upgrades to `ExperienceMode.LIBRARY`, which intercepted `CollectActivity.start()`, `DiscoverDetailActivity.start()`, `LibraryNavigation.open()`/`history()`, and `TypeFragment` into `LibrarySearchActivity` / `LibraryDetailActivity`, while also hard-coding `ExperienceSettings.homeLayout()` under `CLASSIC` to `HOME_SOURCE` (dropping the compact poster home).
+- Changes:
+  - `app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java`: changed default/fallback `ExperienceMode` (`getMode`, `parse`, `putMode(null)`) to `ExperienceMode.CLASSIC`; updated `homeLayout()` so `CLASSIC` honors `BrowseExperienceSettings.getHomeLayout()` (default `HOME_COMPACT`) instead of forcing `HOME_SOURCE`.
+  - `distribution/overlay/CinemaProfile.java`: added one-time `cinema_classic_experience_v1` migration for upgraded installs (gated on `cinema_profile_initialized` so fresh explicit test overrides are untouched and future manual switches in Settings are preserved).
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java`: recreated `HomeActivity` in `onResume()` when either `mExperienceMode` or `mHomeLayout` changes.
+  - `app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt` & `SettingActivity.java`: restored `KEY_BROWSE_HOME` ("首页布局") in `SECTION_BROWSE` and toggled its visibility to `!ExperienceSettings.usesLibrary()`.
+  - `app/src/leanback/res/values{,-zh-rCN,-zh-rTW}/strings_library.xml`: updated `library_mode_classic_help` to accurately describe multi-source list search, two-column episode detail, and windowed playback.
+  - `app/src/test/java/com/fongmi/android/tv/setting/ExperienceSettingsTest.java`: updated assertions for `CLASSIC` default and `HOME_COMPACT` layout.
+- Patch & manifest sync: `distribution/cinema.patch` (120 sections, `cinemaPatchSha256` → `8b4a2016cd163928418658dd513d2d4439dc936821a3c4c2eebca62b9ec387d0`), `distribution/baseline.json`, `distribution/overlay/CinemaProfile.java`.
+- Verification evidence:
+  - Pristine `e780dc95` worktree `git apply --check` & sequential `git apply` of `distribution/cinema.patch` + `distribution/cinema-danmaku.patch`: PASS.
+  - `scripts/cinema-prepare.py` (40 Sherpa removals verified) & `scripts/cinema-verify-inputs.py`: PASS; `scripts/tests/test_cinema_*.py`: 32/32 OK.
+  - Leanback ARMv7 Debug compile + targeted JVM unit tests: **385/385 PASS** (40 suites including `ExperienceSettingsTest` 2/2, `BrowseExperienceSettingsTest` 1/1, `PosterHomeCatalogTest` 14/14, `CinemaHomeFeedPlanTest` 2/2, `CinemaEpisodeOrderTest` 10/10, `CinemaEpisodeLabelsTest` 3/3, `JetStreamEpisodeGridPolicyTest` 6/6, `LibraryResumeTest` 6/6, `LibrarySearchFocusTest` 4/4, `CinemaOptimizationTest` 6/6).
+  - Mobile ARM64 Debug compile + targeted JVM unit tests: **317/317 PASS** (26 suites).
+- Remaining gap: real ARMv7 Xiaomi TV (`MiTV-MFTP0`, Android 9) visual & upgrade-migration acceptance and signed Release build. UI/UX redesign exploration with Codex `aigw/gpt-6.3-astra` is in progress in parallel.
 
 ## Not yet verified
 - Android 9 installation and hardware decoding on the user's ARMv7 television.

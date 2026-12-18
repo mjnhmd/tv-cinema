@@ -296,7 +296,7 @@ index ccc1d090bf4b9ed1f59d40b84a2008d57fc2d3d6..860c6cbea3136a7ed64a67b4a139ce15
              <meta-data
                  android:name="android.app.searchable"
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
-index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..b2b1844b7fc0ff2dd7b640766cdd6f739bd0f3f5 100644
+index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..aae48262f04dfad9ca14f82104c4f38614908880 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 @@ -33,6 +33,7 @@ import com.fongmi.android.tv.Product;
@@ -376,6 +376,16 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..b2b1844b7fc0ff2dd7b640766cdd6f73
          LibraryNavigation.history(this, item);
      }
  
+@@ -1307,7 +1319,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+     @Override
+     protected void onResume() {
+         super.onResume();
+-        if (mExperienceMode != com.fongmi.android.tv.setting.ExperienceSettings.getMode()) {
++        if (mExperienceMode != com.fongmi.android.tv.setting.ExperienceSettings.getMode()
++                || mHomeLayout != com.fongmi.android.tv.setting.ExperienceSettings.homeLayout()) {
+             recreate();
+             return;
+         }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java
 index 8cc15f539b0a99d309c32719e647310fa803f19d..f0afe774deeb728c5da72e671efa7f6f31bf3d56 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/LibraryDetailActivity.java
@@ -1083,7 +1093,7 @@ index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f0
          updateStatus(searching);
          mBinding.pager.post(this::flushPending);
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java
-index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b28522d8e6f1 100644
+index f211a37036c42d0ff850113bf105c59be31ac723..6fd306a23dfdc55ad2fbc158c8919b9a2859d303 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java
 @@ -3,6 +3,8 @@ package com.fongmi.android.tv.ui.activity;
@@ -1134,7 +1144,15 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
          setRowValue(JetStreamSettingView.KEY_WALL, WallConfig.getDesc());
          setRowValue(JetStreamSettingView.KEY_WALL_VISIBLE, Setting.getSwitch(JetStreamWallpaper.isVisible()));
          int[] connectionModes = {R.string.setting_tmdb_default_proxy, R.string.setting_tmdb_direct, R.string.setting_tmdb_custom_proxy};
-@@ -372,6 +383,9 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -266,6 +277,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+         setRowValue(JetStreamSettingView.KEY_TMDB_RECOVERY, Setting.getSwitch(TmdbNetwork.isRouteRecoveryEnabled()));
+         int[] homeLayouts = {R.string.browse_home_compact, R.string.browse_home_original, R.string.browse_home_posters};
+         setRowValue(JetStreamSettingView.KEY_BROWSE_HOME, getString(homeLayouts[BrowseExperienceSettings.getHomeLayout()]));
++        setRowVisible(JetStreamSettingView.KEY_BROWSE_HOME, !com.fongmi.android.tv.setting.ExperienceSettings.usesLibrary());
+         int[] modes = {R.string.browse_filter_original, R.string.browse_filter_relevant, R.string.browse_filter_strict};
+         setRowValue(JetStreamSettingView.KEY_BROWSE_FILTER, getString(modes[BrowseExperienceSettings.getSearchFilterMode()]));
+         setRowValue(JetStreamSettingView.KEY_BROWSE_SOURCES, Setting.getSwitch(BrowseExperienceSettings.isDetailSourcesEnabled()));
+@@ -372,6 +384,9 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
              case JetStreamSettingView.KEY_THEME_LIGHT -> RexTheme.setLight(true);
              case JetStreamSettingView.KEY_THEME_SYSTEM -> RexTheme.setMode(ThemeMode.SYSTEM);
              case JetStreamSettingView.KEY_VOD -> onVod();
@@ -1144,7 +1162,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
              case JetStreamSettingView.KEY_LIVE -> onLive();
              case JetStreamSettingView.KEY_WALL -> onWall();
              case JetStreamSettingView.KEY_WALL_VISIBLE -> setWallVisible(!JetStreamWallpaper.isVisible());
-@@ -398,7 +412,6 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -398,7 +413,6 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
                  setRowValue(JetStreamSettingView.KEY_PLAYBACK_SPECTRUM, Setting.getSwitch(PlayerSetting.isPlaybackSpectrum()));
              }
              case JetStreamSettingView.KEY_UA -> onUa();
@@ -1152,7 +1170,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
              case JetStreamSettingView.KEY_COMMUNITY_SKIP -> {
                  Setting.putCommunitySkipEnabled(!Setting.isCommunitySkipEnabled());
                  setRowValue(JetStreamSettingView.KEY_COMMUNITY_SKIP, Setting.getSwitch(Setting.isCommunitySkipEnabled()));
-@@ -546,10 +559,138 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -546,10 +560,138 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
          ConfigDialog.create().vod().show(this);
      }
  
@@ -1291,7 +1309,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
      private void onWall() {
          ConfigDialog.create().wall().show(this);
      }
-@@ -665,8 +806,9 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -665,8 +807,9 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
  
      private void setWallRefresh() {
          setWallVisible(true);
@@ -1303,7 +1321,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
      }
  
      private void setWallVisible(boolean visible) {
-@@ -1043,7 +1185,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -1043,7 +1186,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
      }
  
      private void setMpvLogText() {
@@ -1312,7 +1330,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
      }
  
      private void setQuickJsLogText() {
-@@ -1052,6 +1194,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -1052,6 +1195,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
  
      private void setMpvLog() {
          MpvLogCollector.putEnabled(!MpvLogCollector.isEnabled());
@@ -1320,7 +1338,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
          setMpvLogText();
      }
  
-@@ -1063,14 +1206,20 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -1063,14 +1207,20 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
      private void onMpvLog() {
          PermissionUtil.requestFile(this, allGranted -> {
              String path = MpvLogCollector.exportToFile(this);
@@ -1343,7 +1361,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..5b2cbc09ac9edf4dbbba26639071b285
          });
      }
  
-@@ -1119,6 +1268,21 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
+@@ -1119,6 +1269,21 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
      }
  
      private void onVersion() {
@@ -2221,7 +2239,7 @@ index b6821c6f60412b611ba97bb5c79f3f561a030bb8..0bb659126c465f27220a31e484dfe890
              }
          }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt
-index f71f48df2e91787d98671a9dadf215a7543fa2fe..d609402425ffc60d6fde1a063491ec7583076a97 100644
+index f71f48df2e91787d98671a9dadf215a7543fa2fe..2185daa1c8444787657a92e0677a8fee9d6514d6 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamSettingView.kt
 @@ -1,5 +1,7 @@
@@ -2259,7 +2277,15 @@ index f71f48df2e91787d98671a9dadf215a7543fa2fe..d609402425ffc60d6fde1a063491ec75
                          )
                      ),
                      RowSpec(KEY_WALL_VISIBLE, context.getString(R.string.setting_wall_visible), toggle = true),
-@@ -550,7 +556,6 @@ class JetStreamSettingView @JvmOverloads constructor(
+@@ -531,6 +537,7 @@ class JetStreamSettingView @JvmOverloads constructor(
+                 label = context.getString(R.string.browse_section),
+                 rows = listOf(
+                     RowSpec(KEY_EXPERIENCE_MODE, context.getString(R.string.library_mode)),
++                    RowSpec(KEY_BROWSE_HOME, context.getString(R.string.browse_home)),
+                     RowSpec(KEY_BROWSE_PRIORITY, context.getString(R.string.poster_source_priority_title)),
+                     RowSpec(KEY_BROWSE_BRIDGE_BASE, context.getString(R.string.browse_bridge_base)),
+                     RowSpec(KEY_BROWSE_BRIDGE_SK, context.getString(R.string.browse_bridge_sk))
+@@ -550,7 +557,6 @@ class JetStreamSettingView @JvmOverloads constructor(
                      RowSpec(KEY_PLAYBACK_CLOCK, context.getString(R.string.player_clock), toggle = true),
                      RowSpec(KEY_PLAYBACK_SPECTRUM, context.getString(R.string.player_spectrum), toggle = true),
                      RowSpec(KEY_UA, context.getString(R.string.player_ua)),
@@ -2267,7 +2293,7 @@ index f71f48df2e91787d98671a9dadf215a7543fa2fe..d609402425ffc60d6fde1a063491ec75
                      RowSpec(KEY_COMMUNITY_SKIP, context.getString(R.string.player_community_skip), toggle = true),
                      RowSpec(KEY_MPV_CONF, context.getString(R.string.player_mpv_conf)),
                      RowSpec(KEY_MPV_ANIME4K, context.getString(R.string.player_mpv_anime4k)),
-@@ -655,6 +660,9 @@ class JetStreamSettingView @JvmOverloads constructor(
+@@ -655,6 +661,9 @@ class JetStreamSettingView @JvmOverloads constructor(
  
          const val KEY_VOD = "vod"
          const val KEY_LIVE = "live"
@@ -2277,7 +2303,7 @@ index f71f48df2e91787d98671a9dadf215a7543fa2fe..d609402425ffc60d6fde1a063491ec75
          const val KEY_WALL = "wall"
          const val KEY_WALL_VISIBLE = "wall_visible"
          const val KEY_TMDB_CONNECTION = "tmdb_connection"
-@@ -678,7 +686,6 @@ class JetStreamSettingView @JvmOverloads constructor(
+@@ -678,7 +687,6 @@ class JetStreamSettingView @JvmOverloads constructor(
          const val KEY_PLAYBACK_CLOCK = "playback_clock"
          const val KEY_PLAYBACK_SPECTRUM = PlayerSetting.KEY_PLAYBACK_SPECTRUM
          const val KEY_UA = "ua"
@@ -4137,6 +4163,45 @@ index e1756c3a201c66d88454a48dcf3bea48cf3d6adc..2377a05d4396117423defba019925fbf
          <com.fongmi.android.tv.ui.custom.JetStreamControlUpDownView
              android:id="@+id/opening"
              android:layout_width="wrap_content"
+diff --git a/app/src/leanback/res/values-zh-rCN/strings_library.xml b/app/src/leanback/res/values-zh-rCN/strings_library.xml
+index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fbdc52e123 100644
+--- a/app/src/leanback/res/values-zh-rCN/strings_library.xml
++++ b/app/src/leanback/res/values-zh-rCN/strings_library.xml
+@@ -9,7 +9,7 @@
+     <string name="library_mode_classic">经典</string>
+     <string name="library_mode_full_help">沉浸背景、季集与完整影片资料</string>
+     <string name="library_mode_simple_help">专注播放，更多资料按需展开</string>
+-    <string name="library_mode_classic_help">片源目录、原有详情与小窗播放</string>
++    <string name="library_mode_classic_help">多源列表搜索、双栏选集详情与小窗播放</string>
+     <string name="library_mode_apply">应用模式</string>
+     <string name="library_mode_applied">模式已切换，返回首页后生效</string>
+     <string name="library_play">播放</string>
+diff --git a/app/src/leanback/res/values-zh-rTW/strings_library.xml b/app/src/leanback/res/values-zh-rTW/strings_library.xml
+index 7932aa52aff90cee532c5e0473f96f15fd7266b1..d57478fab29262acad88b4c6ce982d10600a390e 100644
+--- a/app/src/leanback/res/values-zh-rTW/strings_library.xml
++++ b/app/src/leanback/res/values-zh-rTW/strings_library.xml
+@@ -9,7 +9,7 @@
+     <string name="library_mode_classic">經典</string>
+     <string name="library_mode_full_help">沉浸背景、季集與完整影片資料</string>
+     <string name="library_mode_simple_help">專注播放，更多資料按需展開</string>
+-    <string name="library_mode_classic_help">片源目錄、原有詳情與小窗播放</string>
++    <string name="library_mode_classic_help">多源列表搜尋、雙欄選集詳情與小窗播放</string>
+     <string name="library_mode_apply">應用模式</string>
+     <string name="library_mode_applied">模式已切換，返回首頁後生效</string>
+     <string name="library_play">播放</string>
+diff --git a/app/src/leanback/res/values/strings_library.xml b/app/src/leanback/res/values/strings_library.xml
+index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fbdc52e123 100644
+--- a/app/src/leanback/res/values/strings_library.xml
++++ b/app/src/leanback/res/values/strings_library.xml
+@@ -9,7 +9,7 @@
+     <string name="library_mode_classic">经典</string>
+     <string name="library_mode_full_help">沉浸背景、季集与完整影片资料</string>
+     <string name="library_mode_simple_help">专注播放，更多资料按需展开</string>
+-    <string name="library_mode_classic_help">片源目录、原有详情与小窗播放</string>
++    <string name="library_mode_classic_help">多源列表搜索、双栏选集详情与小窗播放</string>
+     <string name="library_mode_apply">应用模式</string>
+     <string name="library_mode_applied">模式已切换，返回首页后生效</string>
+     <string name="library_play">播放</string>
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 86665409aff456027f1a751bc482e79a2d09b9f4..b5df922b9985a9662d2d8aabf1275bf7b9c27ecb 100644
 --- a/app/src/main/AndroidManifest.xml
@@ -5603,6 +5668,35 @@ index 3fbbf109e44d4ba43ebe2ede0bbca0f4743b9026..abd83d8c70346aa03654771bd108fb5c
          MpvLogCollector.log("MpvPlayer", "通知首帧已渲染");
          invalidateState();
      }
+diff --git a/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java b/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java
+index f23dc281f4d6ba084053421e57acde18139dcadb..29e6875f3fdf654822b1316c9d15061d71100c0e 100644
+--- a/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java
++++ b/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java
+@@ -9,20 +9,20 @@ public final class ExperienceSettings {
+     private ExperienceSettings() { }
+ 
+     public static ExperienceMode getMode() {
+-        return parse(Prefers.getString(MODE, ExperienceMode.LIBRARY.name()));
++        return parse(Prefers.getString(MODE, ExperienceMode.CLASSIC.name()));
+     }
+ 
+     public static ExperienceMode parse(String value) {
+         try { return ExperienceMode.valueOf(value); }
+-        catch (RuntimeException error) { return ExperienceMode.LIBRARY; }
++        catch (RuntimeException error) { return ExperienceMode.CLASSIC; }
+     }
+ 
+     public static void putMode(ExperienceMode mode) {
+-        Prefers.put(MODE, (mode == null ? ExperienceMode.LIBRARY : mode).name());
++        Prefers.put(MODE, (mode == null ? ExperienceMode.CLASSIC : mode).name());
+     }
+ 
+     public static boolean usesLibrary() { return getMode().usesLibrary(); }
+-    public static int homeLayout() { return usesLibrary() ? BrowseExperienceSettings.HOME_COMPACT : BrowseExperienceSettings.HOME_SOURCE; }
++    public static int homeLayout() { return usesLibrary() ? BrowseExperienceSettings.HOME_COMPACT : BrowseExperienceSettings.getHomeLayout(); }
+     public static int heroRotationMode() {
+         return switch (getMode()) {
+             case LIBRARY -> BrowseExperienceSettings.HERO_ROTATION_FOCUS_PAUSED;
 diff --git a/app/src/main/java/com/fongmi/android/tv/source/EpisodeLabelParser.java b/app/src/main/java/com/fongmi/android/tv/source/EpisodeLabelParser.java
 index 7f75b39a911c748f07ac7aaedb8760bd4599645e..7cda99bd3badc072bc3c5d716ecb74878164bd57 100644
 --- a/app/src/main/java/com/fongmi/android/tv/source/EpisodeLabelParser.java
@@ -7315,6 +7409,35 @@ index 654630a8351df850d0c0abaf856dc1bb2b56775f..47ddc8f0228f9e58a1933ec48e700b48
      private Flag createFlagWithTwoEpisodes() {
          Flag flag = new Flag("main");
          flag.getEpisodes().add(Episode.create("01", "url1"));
+diff --git a/app/src/test/java/com/fongmi/android/tv/setting/ExperienceSettingsTest.java b/app/src/test/java/com/fongmi/android/tv/setting/ExperienceSettingsTest.java
+index c71689f9d82fae38a29d7148cd7370aa2293fe97..af18b3958388b704a3e58527664d01e522010e73 100644
+--- a/app/src/test/java/com/fongmi/android/tv/setting/ExperienceSettingsTest.java
++++ b/app/src/test/java/com/fongmi/android/tv/setting/ExperienceSettingsTest.java
+@@ -5,16 +5,20 @@ import org.junit.Test;
+ import static org.junit.Assert.*;
+ 
+ public class ExperienceSettingsTest {
+-    @Test public void shouldDefaultInstallsAndUpgradesToLibrary() {
+-        assertEquals(ExperienceMode.LIBRARY, ExperienceSettings.getMode());
+-        assertEquals(ExperienceMode.LIBRARY, ExperienceSettings.parse(null));
+-        assertEquals(ExperienceMode.LIBRARY, ExperienceSettings.parse("future-value"));
++    @Test public void shouldDefaultInstallsAndUpgradesToClassicWithCompactHome() {
++        assertEquals(ExperienceMode.CLASSIC, ExperienceSettings.getMode());
++        assertEquals(ExperienceMode.CLASSIC, ExperienceSettings.parse(null));
++        assertEquals(ExperienceMode.CLASSIC, ExperienceSettings.parse("future-value"));
++        assertFalse(ExperienceSettings.usesLibrary());
++        assertEquals(BrowseExperienceSettings.HOME_COMPACT, ExperienceSettings.homeLayout());
+     }
+ 
+     @Test public void shouldKeepBothLibraryModesOnTheSameCatalogue() {
+         assertTrue(ExperienceMode.LIBRARY.usesLibrary());
+         assertTrue(ExperienceMode.SIMPLE.usesLibrary());
+         assertFalse(ExperienceMode.CLASSIC.usesLibrary());
++        assertEquals(ExperienceMode.LIBRARY, ExperienceSettings.parse("LIBRARY"));
++        assertEquals(ExperienceMode.SIMPLE, ExperienceSettings.parse("SIMPLE"));
+         assertEquals(ExperienceMode.CLASSIC, ExperienceSettings.parse("CLASSIC"));
+     }
+ }
 diff --git a/app/src/test/java/com/fongmi/android/tv/source/EpisodeLabelParserTest.java b/app/src/test/java/com/fongmi/android/tv/source/EpisodeLabelParserTest.java
 index dbe4bfe453faf52be2721365e03580ead7a228c0..be882ecd086985f31dd5c3b78879416126653908 100644
 --- a/app/src/test/java/com/fongmi/android/tv/source/EpisodeLabelParserTest.java

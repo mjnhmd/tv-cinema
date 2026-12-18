@@ -2,6 +2,8 @@ package com.fongmi.android.tv.utils;
 
 import com.fongmi.android.tv.setting.BrowseExperienceSettings;
 import com.fongmi.android.tv.setting.DanmakuSetting;
+import com.fongmi.android.tv.setting.ExperienceMode;
+import com.fongmi.android.tv.setting.ExperienceSettings;
 import com.fongmi.android.tv.setting.PreloadSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.github.catvod.utils.Prefers;
@@ -21,6 +23,13 @@ public final class CinemaProfile {
         if (!Prefers.getPrefers().contains("cinema_low_end_preload_v1")) {
             if (!Prefers.getPrefers().contains("preload_next")) PreloadSetting.putNextEpisode(false);
             Prefers.put("cinema_low_end_preload_v1", true);
+        }
+        // One-time migration: restores classic search & two-column detail for upgraded 0.2.x installs.
+        if (!Prefers.getPrefers().contains("cinema_classic_experience_v1")) {
+            if (Prefers.getBoolean("cinema_profile_initialized")) {
+                ExperienceSettings.putMode(ExperienceMode.CLASSIC);
+            }
+            Prefers.put("cinema_classic_experience_v1", true);
         }
         if (Prefers.getBoolean("cinema_profile_initialized")) return;
         if (!Prefers.getPrefers().contains("theme_color")) Setting.putThemeColor(Setting.THEME_AMBER_GOLD);
