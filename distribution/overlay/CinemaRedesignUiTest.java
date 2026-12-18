@@ -5,6 +5,7 @@ import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.playback.vod.VodPlaybackState;
 import com.fongmi.android.tv.ui.activity.VideoActivity;
 import com.fongmi.android.tv.ui.adapter.CollectAdapter;
+import com.fongmi.android.tv.ui.custom.CinemaSkipShortcut;
 import com.fongmi.android.tv.ui.holder.CinemaSearchCardHolder;
 
 import org.junit.Test;
@@ -70,5 +71,41 @@ public class CinemaRedesignUiTest {
         assertEquals(2, state.getSources().size());
         assertEquals("site_a", state.getSources().get(0).getSiteKey());
         assertEquals("site_b", state.getSources().get(1).getSiteKey());
+    }
+
+    @Test
+    public void skipShortcutDecidesIntroOutroAndMiddleWindowsSafely() {
+        long episode45m = 45 * 60_000L;
+
+        // Intro with saved opening -> skip to opening
+        CinemaSkipShortcut.Decision skipIntro = CinemaSkipShortcut.decide(20_000L, episode45m, 105_000L, 0L);
+        assertEquals(CinemaSkipShortcut.Action.SKIP_INTRO, skipIntro.action);
+        assertEquals(105_000L, skipIntro.targetMs);
+
+        // Intro without saved opening -> mark current position
+        CinemaSkipShortcut.Decision markIntro = CinemaSkipShortcut.decide(95_000L, episode45m, 0L, 0L);
+        assertEquals(CinemaSkipShortcut.Action.MARK_INTRO, markIntro.action);
+        assertEquals(95_000L, markIntro.targetMs);
+
+        // First 2 seconds without saved opening -> open settings rather than saving 0s
+        CinemaSkipShortcut.Decision earlyFallback = CinemaSkipShortcut.decide(1_500L, episode45m, 0L, 0L);
+        assertEquals(CinemaSkipShortcut.Action.OPEN_SKIP_SETTINGS, earlyFallback.action);
+
+        // Middle of episode -> open skip settings, never guess seek
+        CinemaSkipShortcut.Decision middle = CinemaSkipShortcut.decide(20 * 60_000L, episode45m, 105_000L, 120_000L);
+        assertEquals(CinemaSkipShortcut.Action.OPEN_SKIP_SETTINGS, middle.action);
+
+        // Outro with saved ending -> jump to next episode
+        CinemaSkipShortcut.Decision skipOutro = CinemaSkipShortcut.decide(43 * 60_000L, episode45m, 105_000L, 120_000L);
+        assertEquals(CinemaSkipShortcut.Action.SKIP_OUTRO_NEXT, skipOutro.action);
+
+        // Outro without saved ending -> mark remaining duration
+        CinemaSkipShortcut.Decision markOutro = CinemaSkipShortcut.decide(43 * 60_000L, episode45m, 105_000L, 0L);
+        assertEquals(CinemaSkipShortcut.Action.MARK_OUTRO, markOutro.action);
+        assertEquals(2 * 60_000L, markOutro.targetMs);
+
+        // Unknown duration -> safe fallback
+        CinemaSkipShortcut.Decision unknown = CinemaSkipShortcut.decide(10_000L, 0L, 0L, 0L);
+        assertEquals(CinemaSkipShortcut.Action.OPEN_SKIP_SETTINGS, unknown.action);
     }
 }

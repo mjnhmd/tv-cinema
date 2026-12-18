@@ -1498,7 +1498,7 @@ index f211a37036c42d0ff850113bf105c59be31ac723..6fd306a23dfdc55ad2fbc158c8919b9a
      }
  
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
-index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253f3cb62dd 100644
+index 0b29081edb3b353f9126a40e6e250a7ec08e5755..060911e08820eb1a4a4a4f5d9bc7539d08ea9ed6 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 @@ -1,5 +1,7 @@
@@ -1867,7 +1867,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
          Notify.show(keep != null ? R.string.keep_del : R.string.keep_add);
          if (keep != null) keep.delete();
          else createKeep();
-@@ -1302,12 +1394,55 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1302,12 +1394,54 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
      }
  
      private void onChange() {
@@ -1905,26 +1905,25 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
 +        String currentKey = getKey();
 +        String currentId = getId();
 +        String currentBadge = getString(R.string.playback_site_current_badge);
-+        String[] labels = new String[candidates.size()];
++        int currentIndex = 0;
++        List<String> labels = new ArrayList<>(candidates.size());
 +        for (int i = 0; i < candidates.size(); i++) {
 +            Vod item = candidates.get(i);
 +            boolean current = currentKey.equals(item.getSiteKey()) && currentId.equals(item.getId());
-+            labels[i] = formatSiteOption(item.getSiteName(), item.getName(), item.getRemarks(), current, currentBadge);
++            if (current) currentIndex = i;
++            labels.add(formatSiteOption(item.getSiteName(), item.getName(), item.getRemarks(), current, currentBadge));
 +        }
-+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-+                .setTitle(R.string.playback_switch_site)
-+                .setItems(labels, (dialog, which) -> {
-+                    if (which >= 0 && which < candidates.size()) {
-+                        mPendingSitePicker = false;
-+                        mVod.selectSource(candidates.get(which));
-+                    }
-+                })
-+                .setNegativeButton(R.string.dialog_negative, null)
-+                .show();
++        VodSelectionDialog.show(this, getString(R.string.playback_switch_site), labels, currentIndex, which -> {
++            if (which >= 0 && which < candidates.size()) {
++                mPendingSitePicker = false;
++                mVod.selectSource(candidates.get(which));
++            }
++        });
++        if (isFullscreen()) hideControl(false);
      }
  
      private void onRepeat() {
-@@ -1597,9 +1732,19 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1597,9 +1731,19 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          if (row.getParent() instanceof JetStreamPlaybackSectionLayout) {
              ((View) row.getParent()).setVisibility(visible ? View.VISIBLE : View.GONE);
          }
@@ -1944,7 +1943,54 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
      private boolean hasFocus(View... views) {
          for (View view : views) {
              if (view != null && view.hasFocus()) return true;
-@@ -1784,9 +1929,13 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1657,10 +1801,10 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+ 
+     private void onJetStreamCommand(String key) {
+         switch (key) {
+-            case "episodes", "line", "quality", "parse", "subtitle", "text", "audio", "video", "danmaku", "player", "edition", "chapter", "syncplay" -> playbackPanelCommand = key;
++            case "episodes", "line", "change", "quality", "parse", "subtitle", "text", "audio", "video", "danmaku", "player", "edition", "chapter", "syncplay" -> playbackPanelCommand = key;
+         }
+         switch (key) {
+-            case "episodes" -> showEpisodeSelection();
++            case "episodes" -> showEpisodeSelection(true);
+             case "line" -> showLineSelection();
+             case "quality" -> showQualitySelection();
+             case "timeshift_live" -> returnToLive();
+@@ -1697,8 +1841,9 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+         syncJetStreamControl();
+     }
+ 
+-    private void showEpisodeSelection() {
++    private void showEpisodeSelection(boolean fromControlBar) {
+         if (mEpisodeItems.size() < 2 || mVod == null) return;
++        if (!fromControlBar) playbackPanelCommand = null;
+         List<Episode> choices = List.copyOf(mEpisodeItems);
+         String source = getHistoryKey();
+         String flag = mHistory == null ? "" : mHistory.getVodFlag();
+@@ -1711,7 +1856,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+                         mVod.selectEpisode(episode);
+                     }
+                 });
+-        hideControl(false);
++        if (fromControlBar) hideControl(false);
+     }
+ 
+     private void showLineSelection() {
+@@ -1765,8 +1910,11 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+         String key = playbackPanelCommand;
+         playbackPanelCommand = null;
+         showControl(mBinding.control.jetstream);
+-        if ("episodes".equals(key)) mBinding.control.jetstream.restoreEpisodeSelectionFocus();
+-        else mBinding.control.jetstream.showGroup(mBinding.control.jetstream.groupForCommand(key), key);
++        switch (key) {
++            case "episodes", "line", "change", "audio", "text", "subtitle" ->
++                    mBinding.control.jetstream.restoreControlFocus(key);
++            default -> mBinding.control.jetstream.showGroup(JetStreamVodControlView.GROUP_SETTINGS, key);
++        }
+     }
+ 
+     private void onJetStreamCommandLongClick(String key) {
+@@ -1784,9 +1932,13 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
      }
  
      private void syncJetStreamControl() {
@@ -1959,7 +2005,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
          boolean repeating = owner && player().isRepeatOne();
          boolean danmakuEnabled = DanmakuSetting.isLoad() && DanmakuSetting.isShow();
          if (owner) player().setDanmakuEnabled(danmakuEnabled);
-@@ -1816,8 +1965,17 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1816,8 +1968,17 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          setJetStreamCommand("replay", mBinding.control.action.replay, true);
          setJetStreamCommand("reset", mBinding.control.action.reset, true);
          setJetStreamCommand("subtitle", getString(R.string.play_subtitle), true, false);
@@ -1979,7 +2025,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
          setJetStreamCommand("video", mBinding.control.action.video, isVisible(mBinding.control.action.video));
          setJetStreamCommand("danmaku", mBinding.control.action.danmaku, DanmakuSetting.isLoad());
          setJetStreamCommand("speed", mBinding.control.action.speed, true);
-@@ -1922,25 +2080,56 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -1922,25 +2083,56 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
              mBinding.detail.setNextFocusDownId(R.id.video);
              return;
          }
@@ -2051,7 +2097,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
      private void showTitleText(String name) {
          mTmdbLogoRequest = null;
          mTmdbLogoUrl = "";
-@@ -2068,6 +2257,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2068,6 +2260,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          boolean owner = service() != null && isOwner();
          long position = owner ? player().getPosition() : C.TIME_UNSET;
          long duration = owner ? player().getDuration() : C.TIME_UNSET;
@@ -2059,7 +2105,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
          if (mVod != null) mVod.saveHistory(exit, System.currentTimeMillis(), position, duration);
      }
  
-@@ -2232,7 +2422,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2232,7 +2425,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
              if (isFullscreen() && !isJetStreamControlVisible()) showInfo();
              else hideInfo();
          }
@@ -2068,7 +2114,7 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
      }
  
      @Override
-@@ -2255,6 +2445,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2255,6 +2448,7 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          long position = player().getPosition();
          long duration = player().getDuration();
          if (position < 0 || duration <= 0) return;
@@ -2076,7 +2122,74 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
          mVod.onTimeChanged(time, position, duration);
      }
  
-@@ -2471,7 +2662,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2357,12 +2551,21 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+     @Override
+     public boolean dispatchKeyEvent(KeyEvent event) {
+         if (mKeyDown != null && mKeyDown.finishSpeedKey(event)) return true;
++        if (mKeyDown != null && mKeyDown.finishLongDownKey(event)) return true;
+         if (mBinding.control.jetstream.consumeSeekConfirmKey(event)) return true;
+         if (event.getAction() == KeyEvent.ACTION_DOWN) {
+             App.removeCallbacks(restorePlaybackPanel);
+             playbackPanelCommand = null;
+         }
+-        if (isFullscreen() && KeyUtil.isMenuKey(event)) onToggle();
++        if (isFullscreen() && KeyUtil.isMenuKey(event)) {
++            if (isJetStreamControlVisible() && mBinding.control.jetstream.isSettingsDrawerOpen()) {
++                hideControl();
++            } else {
++                showControl(mBinding.control.jetstream);
++                mBinding.control.jetstream.showGroup(JetStreamVodControlView.GROUP_SETTINGS);
++            }
++            return true;
++        }
+         if (isJetStreamControlVisible()) setR1Callback();
+         // 只有焦点确实在控制面板内才记忆，否则 onToggle 同帧内会把还未交接的 video 记成 mFocus2，
+         // 下次弹控制条焦点落在 video 上导致方向键失效。
+@@ -2436,7 +2639,42 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+ 
+     @Override
+     public void onKeyDown() {
+-        showControl(getFocus2());
++        if (mEpisodeItems != null && mEpisodeItems.size() > 1) showEpisodeSelection(false);
++        else showControl(getFocus2());
++    }
++
++    @Override
++    public boolean onLongKeyDown() {
++        if (!isPlaybackReady()) return false;
++        long pos = player().getPosition();
++        long dur = player().getDuration();
++        long opening = mHistory == null ? 0L : mHistory.getOpening();
++        long ending = mHistory == null ? 0L : mHistory.getEnding();
++        com.fongmi.android.tv.ui.custom.CinemaSkipShortcut.Decision decision =
++                com.fongmi.android.tv.ui.custom.CinemaSkipShortcut.decide(pos, dur, opening, ending);
++        switch (decision.action) {
++            case SKIP_INTRO -> {
++                if (controller() != null) controller().seekTo(decision.targetMs);
++                Notify.show(getString(R.string.playback_skip_intro_done, Util.timeMs(decision.targetMs)));
++            }
++            case MARK_INTRO -> {
++                setOpening(decision.targetMs);
++                Notify.show(getString(R.string.playback_skip_intro_marked, Util.timeMs(decision.targetMs)));
++            }
++            case SKIP_OUTRO_NEXT -> {
++                Notify.show(R.string.playback_skip_outro_done);
++                checkNext(false);
++            }
++            case MARK_OUTRO -> {
++                setEnding(decision.targetMs);
++                Notify.show(getString(R.string.playback_skip_outro_marked, Util.timeMs(decision.targetMs)));
++            }
++            case OPEN_SKIP_SETTINGS -> {
++                showControl(mBinding.control.jetstream);
++                mBinding.control.jetstream.showGroup(JetStreamVodControlView.GROUP_SETTINGS, "opening");
++            }
++        }
++        return true;
+     }
+ 
+     @Override
+@@ -2471,7 +2709,6 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
          mBinding.control.jetstream.setPlaybackClockVisible(PlayerSetting.isPlaybackClock());
          if (mSpecs != null) mSpecs.setStarted(true);
          SyncplaySession.get().observe(mSyncplayObserver);
@@ -2084,7 +2197,16 @@ index 0b29081edb3b353f9126a40e6e250a7ec08e5755..5f2e3b25688e01aa74b2dce207ac8253
          mClock.stop().start();
      }
  
-@@ -2492,9 +2682,9 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+@@ -2486,15 +2723,18 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost,
+ 
+     @Override
+     protected void onBackInvoked() {
++        if (mBinding != null && mBinding.control.jetstream.closeSettingsDrawerPublic()) {
++            return;
++        }
+         if (isJetStreamControlVisible()) {
+             hideControl();
+         } else if (isJetStreamCenterVisible()) {
              cancelPendingSeek();
              hideCenter();
          } else if (isFullscreen()) {
@@ -2320,10 +2442,10 @@ index a45e2024fb26548e4fbf7835eb233b8c51397f46..db0ce0122d3961112b256774a01f2e78
 +        .background(TvFocusStyle.SelectedAccent, RoundedCornerShape(1.5.dp)))
  }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/CustomKeyDownVod.java b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/CustomKeyDownVod.java
-index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..c38d60aaa52ecb125510f40d7e2e73520b61e6fd 100644
+index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..2101cfbb39246987252c5114bb9c19638babb4f7 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/CustomKeyDownVod.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/CustomKeyDownVod.java
-@@ -14,6 +14,9 @@ import com.fongmi.android.tv.utils.KeyUtil;
+@@ -14,12 +14,16 @@ import com.fongmi.android.tv.utils.KeyUtil;
  
  public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
  
@@ -2333,7 +2455,14 @@ index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..c38d60aaa52ecb125510f40d7e2e7352
      private final GestureDetector detector;
      private final TouchSwipeDetector swipe;
      private final Listener listener;
-@@ -30,7 +33,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+     private final PendingSeek pendingSeek;
+     private final SeekKeySequence seekKeys = new SeekKeySequence();
+     private boolean changeSpeed;
++    private boolean downLongPressed;
+     private boolean full;
+ 
+     public static CustomKeyDownVod create(Activity activity) {
+@@ -30,7 +34,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
          this.detector = new GestureDetector(activity, this);
          this.swipe = new TouchSwipeDetector(activity);
          this.listener = (Listener) activity;
@@ -2342,7 +2471,7 @@ index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..c38d60aaa52ecb125510f40d7e2e7352
              @Override
              public void post(Runnable runnable, long delayMs) {
                  App.post(runnable, delayMs);
-@@ -40,7 +43,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+@@ -40,7 +44,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
              public void cancel(Runnable runnable) {
                  App.removeCallbacks(runnable);
              }
@@ -2351,7 +2480,55 @@ index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..c38d60aaa52ecb125510f40d7e2e7352
      }
  
      public boolean onTouchEvent(MotionEvent e) {
-@@ -108,6 +111,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+@@ -59,6 +63,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+     public void setFull(boolean full) {
+         if (!full) {
+             endSpeed();
++            downLongPressed = false;
+             cancelSeek();
+         }
+         if (this.full && !full) cancelGesture();
+@@ -80,22 +85,36 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+         return true;
+     }
+ 
++    public boolean finishLongDownKey(KeyEvent event) {
++        if (!downLongPressed || !KeyUtil.isActionUp(event) || !KeyUtil.isDownKey(event)) return false;
++        downLongPressed = false;
++        return true;
++    }
++
+     private void check(KeyEvent event) {
+         if (KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event)) {
+             onSeekKey(event);
+             return;
+         }
+-        if (KeyUtil.isActionDown(event)) cancelSeek();
++        if (KeyUtil.isActionDown(event)) {
++            cancelSeek();
++            if (KeyUtil.isDownKey(event) && event.getRepeatCount() == 0 && !event.isLongPress()) {
++                downLongPressed = false;
++            }
++        }
+         if (KeyUtil.isActionUp(event) && KeyUtil.isUpKey(event)) {
+             if (changeSpeed) endSpeed();
+             else listener.onKeyUp();
+             changeSpeed = false;
+         } else if (KeyUtil.isActionUp(event) && KeyUtil.isDownKey(event)) {
+-            listener.onKeyDown();
++            if (downLongPressed) downLongPressed = false;
++            else listener.onKeyDown();
+         } else if (KeyUtil.isActionUp(event) && KeyUtil.isEnterKey(event)) {
+             listener.onKeyCenter();
+-        } else if (event.isLongPress() && KeyUtil.isUpKey(event)) {
++        } else if (KeyUtil.isUpKey(event) && (event.isLongPress() || (KeyUtil.isActionDown(event) && event.getRepeatCount() >= 2))) {
+             if (!changeSpeed) changeSpeed = listener.onSpeedUp();
++        } else if (KeyUtil.isDownKey(event) && (event.isLongPress() || (KeyUtil.isActionDown(event) && event.getRepeatCount() >= 2))) {
++            if (!downLongPressed) downLongPressed = listener.onLongKeyDown();
+         }
+     }
+ 
+@@ -108,6 +127,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
              }
              pendingSeek.cancel();
              listener.onSeeking(KeyUtil.isLeftKey(event) ? subTime(event) : addTime(event));
@@ -2359,7 +2536,7 @@ index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..c38d60aaa52ecb125510f40d7e2e7352
          } else if (KeyUtil.isActionUp(event)
                  && seekKeys.up(event.getKeyCode(), event.getDeviceId(), event.getDownTime())) {
              if (event.isCanceled() || !listener.canSeek()) cancelSeek();
-@@ -115,6 +119,17 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+@@ -115,6 +135,17 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
          }
      }
  
@@ -2377,6 +2554,23 @@ index 02ed03571eabb0ddfcaea404615a5ad9026a30e7..c38d60aaa52ecb125510f40d7e2e7352
      @Override
      public boolean onDown(@NonNull MotionEvent event) {
          return true;
+@@ -168,6 +199,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+ 
+     public void reset() {
+         endSpeed();
++        downLongPressed = false;
+         cancelSeek();
+         cancelGesture();
+     }
+@@ -209,6 +241,8 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
+ 
+         void onKeyDown();
+ 
++        default boolean onLongKeyDown() { return false; }
++
+         void onKeyCenter();
+ 
+         void onSingleTap();
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamAnimator.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamAnimator.kt
 index 3f9a763641caa3a53f761767ce7f817a0d1b44ce..db68de13aa339e76761d494a9d3e1ec1f755a4e4 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamAnimator.kt
@@ -2732,10 +2926,68 @@ index f71f48df2e91787d98671a9dadf215a7543fa2fe..2185daa1c8444787657a92e0677a8fee
          const val KEY_AV3A = "av3a"
          const val KEY_DOLBY = "dolby"
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt
-index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b179044c16 100644
+index 440a49802ed482e917003164aadca177f8c8df7c..827ba404e6af3d33c2fb9ee1bfa09b7e1975d45e 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodControlView.kt
-@@ -342,7 +342,9 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -17,8 +17,10 @@ import androidx.compose.animation.slideInHorizontally
+ import androidx.compose.animation.slideInVertically
+ import androidx.compose.animation.slideOutHorizontally
+ import androidx.compose.animation.slideOutVertically
++import androidx.compose.foundation.BorderStroke
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.focusable
+ import androidx.compose.foundation.gestures.detectDragGestures
+ import androidx.compose.foundation.gestures.detectTapGestures
+@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.LazyRow
+ import androidx.compose.foundation.lazy.itemsIndexed
+ import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.shape.CircleShape
+@@ -107,8 +110,10 @@ import com.fongmi.android.tv.ui.components.MaterialSettingsButton
+ import com.fongmi.android.tv.ui.components.MaterialSettingsButtonStyle
+ import com.fongmi.android.tv.ui.components.tvContentFade
+ import com.fongmi.android.tv.ui.components.TvActionButton
++import com.fongmi.android.tv.ui.components.TvFocusStyle
+ import com.fongmi.android.tv.ui.components.TvFocusableSurface
+ import com.fongmi.android.tv.ui.components.tvTouchInput
++import com.fongmi.android.tv.ui.rex.RexTheme
+ import com.fongmi.android.tv.ui.theme.JetStreamAnimations
+ import com.fongmi.android.tv.ui.theme.JetStreamTheme
+ import com.github.catvod.utils.Prefers
+@@ -191,6 +196,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+     private var infoPosition by mutableStateOf("")
+     private var infoDuration by mutableStateOf("")
+     private var activeGroup by mutableStateOf<String?>(null)
++    private var customCommandGroups by mutableStateOf(false)
+     private var controlFocused by mutableStateOf(false)
+     private var settingsCloseFocus by mutableLongStateOf(0L)
+     private var drawerFocusKey by mutableStateOf<String?>(null)
+@@ -292,8 +298,18 @@ class JetStreamVodControlView @JvmOverloads constructor(
+     }
+ 
+     fun restoreEpisodeSelectionFocus() {
++        restoreControlFocus(if (episodePickerVisible) "episodes" else null)
++    }
++
++    fun restoreControlFocus(key: String?) {
+         activeGroup = null
+-        preferredControl = if (episodePickerVisible) "episodes" else null
++        preferredControl = key
++    }
++
++    fun closeSettingsDrawerPublic(): Boolean {
++        if (activeGroup == null) return false
++        closeSettingsDrawer()
++        return true
+     }
+ 
+     fun isSettingsDrawerOpen(): Boolean = activeGroup != null
+@@ -342,11 +358,14 @@ class JetStreamVodControlView @JvmOverloads constructor(
      }
  
      fun setCommand(key: String, title: CharSequence?, label: CharSequence?, visible: Boolean, selected: Boolean) {
@@ -2746,7 +2998,12 @@ index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b1
          validateActiveGroup()
      }
  
-@@ -375,22 +377,6 @@ class JetStreamVodControlView @JvmOverloads constructor(
+     fun setCommandGroup(key: String, @DrawableRes icon: Int, label: CharSequence?, visible: Boolean, vararg commandKeys: String) {
++        customCommandGroups = true
+         val group = CommandGroupState(key, icon, 0, label?.toString().orEmpty(), visible, commandKeys.toList())
+         val index = commandGroups.indexOfFirst { it.key == key }
+         if (index >= 0) commandGroups[index] = group else commandGroups.add(group)
+@@ -375,22 +394,6 @@ class JetStreamVodControlView @JvmOverloads constructor(
  
      @Composable
      private fun JetStreamControls() {
@@ -2769,7 +3026,7 @@ index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b1
          JetStreamTheme {
              Box(Modifier.fillMaxSize()) {
                  AnimatedVisibility(
-@@ -406,7 +392,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -406,7 +409,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
                  ) {
                      JetStreamControlScrim(modifier = Modifier.fillMaxSize()) {
                          InfoOverlay()
@@ -2778,7 +3035,7 @@ index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b1
                      }
                  }
                  AnimatedVisibility(
-@@ -430,7 +416,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+@@ -430,26 +433,40 @@ class JetStreamVodControlView @JvmOverloads constructor(
      }
  
      @Composable
@@ -2787,25 +3044,28 @@ index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b1
          Column(
              modifier = Modifier
                  .align(Alignment.BottomCenter)
-@@ -438,16 +424,30 @@ class JetStreamVodControlView @JvmOverloads constructor(
-                 .padding(horizontal = 48.dp)
-                 .padding(top = 8.dp, bottom = 36.dp)
+                 .fillMaxWidth()
+-                .padding(horizontal = 48.dp)
+-                .padding(top = 8.dp, bottom = 36.dp)
++                .padding(horizontal = 36.dp)
++                .padding(top = 8.dp, bottom = 24.dp)
          ) {
 -            MediaTitle(Modifier.fillMaxWidth(), isPlaying)
-+            MediaTitle(Modifier.fillMaxWidth(), playing)
-             Spacer(Modifier.height(16.dp))
+-            Spacer(Modifier.height(16.dp))
 -            SeekerRow(
 -                isPlaying = isPlaying,
 -                positionMs = positionMs,
 -                durationMs = durationMs
 -            )
++            MediaTitle(Modifier.fillMaxWidth(), playing)
++            Spacer(Modifier.height(10.dp))
 +            PlaybackSeeker()
              Spacer(Modifier.height(8.dp))
 -            HeaderRow(isPlaying)
 +            HeaderRow(playing)
-+        }
-+    }
-+
+         }
+     }
+ 
 +    @Composable
 +    private fun PlaybackSeeker() {
 +        val player = mediaPlayer
@@ -2820,11 +3080,275 @@ index 440a49802ed482e917003164aadca177f8c8df7c..8f60350430914676a9a387e6762690b1
 +                polledPlaying = player?.isPlaying ?: playing
 +                delay(300)
 +            }
-         }
++        }
 +        SeekerRow(polledPlaying, positionMs, durationMs)
-     }
++    }
++
+     @Composable
+     private fun BoxScope.InfoOverlay() {
+         if (topInfoVisible) TopInfo()
+@@ -577,12 +594,142 @@ class JetStreamVodControlView @JvmOverloads constructor(
  
      @Composable
+     private fun HeaderRow(isPlaying: Boolean) {
+-        val episodeFocusRequester = remember { FocusRequester() }
++        val controlRequesters = remember {
++            mapOf(
++                "episodes" to FocusRequester(),
++                "line" to FocusRequester(),
++                "change" to FocusRequester(),
++                "danmaku_toggle" to FocusRequester(),
++                "audio" to FocusRequester(),
++                "text" to FocusRequester(),
++                "subtitle" to FocusRequester(),
++                "speed" to FocusRequester()
++            )
++        }
+         LaunchedEffect(controlPanelVisible, controlFocused, preferredControl, episodePickerVisible) {
+-            if (controlPanelVisible && controlFocused && preferredControl == "episodes" && episodePickerVisible) {
+-                runCatching { episodeFocusRequester.requestFocus() }
++            val targetKey = preferredControl
++            if (controlPanelVisible && controlFocused && targetKey != null) {
++                controlRequesters[targetKey]?.let { runCatching { it.requestFocus() } }
+             }
+         }
++        if (!livePlayback && !customCommandGroups) {
++            val lineVisible = commands["line"]?.let { it.visible && it.label.isNotEmpty() } == true
++            val changeVisible = commands["change"]?.let { it.visible && it.label.isNotEmpty() } == true
++            val audioVisible = commands["audio"]?.let { it.visible && it.label.isNotEmpty() } == true
++            val textVisible = commands["text"]?.let { it.visible && it.label.isNotEmpty() } == true
++            val subtitleVisible = commands["subtitle"]?.let { it.visible && it.label.isNotEmpty() } == true
++            val speedCmd = commands["speed"]?.takeIf { it.visible && it.label.isNotBlank() }
++            val settingsGroup = commandGroups.firstOrNull { it.key == GROUP_SETTINGS && hasVisibleCommands(it.key) }
++            LazyRow(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(8.dp),
++                verticalAlignment = Alignment.CenterVertically
++            ) {
++                if (previousVisible) {
++                    item(key = "prev") {
++                        ControlIcon(R.drawable.msr_skip_previous, isPlaying, true, false, stringResource(R.string.play_prev)) {
++                            listener?.onPrevious()
++                        }
++                    }
++                }
++                if (nextVisible) {
++                    item(key = "next") {
++                        ControlIcon(R.drawable.msr_skip_next, isPlaying, true, false, stringResource(R.string.play_next)) {
++                            listener?.onNext()
++                        }
++                    }
++                }
++                if (episodePickerVisible) {
++                    item(key = "episodes") {
++                        ControlIcon(
++                            R.drawable.msr_auto_awesome_motion, isPlaying, true, false,
++                            stringResource(R.string.vod_control_episodes), controlRequesters["episodes"], showLabel = true
++                        ) { listener?.onCommand("episodes") }
++                    }
++                }
++                if (lineVisible) {
++                    item(key = "line") {
++                        ControlIcon(
++                            R.drawable.msr_swap_horiz, isPlaying, true, false,
++                            stringResource(R.string.vod_control_line), controlRequesters["line"], showLabel = true
++                        ) { listener?.onCommand("line") }
++                    }
++                }
++                if (changeVisible) {
++                    item(key = "change") {
++                        ControlIcon(
++                            R.drawable.msr_swap_horiz, isPlaying, true, false,
++                            stringResource(R.string.playback_switch_site), controlRequesters["change"], showLabel = true
++                        ) { listener?.onCommand("change") }
++                    }
++                }
++                if (danmakuToggleVisible) {
++                    item(key = "danmaku_toggle") {
++                        ControlIcon(
++                            icon = if (danmakuEnabled) R.drawable.ic_control_danmaku_on else R.drawable.ic_control_danmaku_off,
++                            isPlaying = isPlaying,
++                            enabled = true,
++                            selected = danmakuEnabled,
++                            contentDescription = stringResource(if (danmakuEnabled) R.string.danmaku_on else R.string.danmaku_off),
++                            focusRequester = controlRequesters["danmaku_toggle"],
++                            showLabel = true
++                        ) { listener?.onCommand("danmaku_toggle") }
++                    }
++                }
++                if (audioVisible) {
++                    item(key = "audio") {
++                        ControlIcon(
++                            R.drawable.msr_auto_awesome_motion, isPlaying, true, false,
++                            stringResource(R.string.play_track_audio), controlRequesters["audio"], showLabel = true
++                        ) { listener?.onCommand("audio") }
++                    }
++                }
++                if (textVisible || subtitleVisible) {
++                    val captionKey = if (textVisible) "text" else "subtitle"
++                    item(key = captionKey) {
++                        ControlIcon(
++                            R.drawable.msr_subtitles, isPlaying, true, false,
++                            stringResource(R.string.play_subtitle), controlRequesters[captionKey], showLabel = true
++                        ) { listener?.onCommand(captionKey) }
++                    }
++                }
++                if (speedCmd != null) {
++                    item(key = "speed") {
++                        val speedLabel = "${speedCmd.label}×"
++                        ControlIcon(
++                            icon = R.drawable.msr_speed,
++                            isPlaying = isPlaying,
++                            enabled = true,
++                            selected = false,
++                            contentDescription = "${stringResource(R.string.playback_command_speed)} $speedLabel",
++                            focusRequester = controlRequesters["speed"],
++                            showLabel = true,
++                            label = speedLabel
++                        ) { listener?.onCommand("speed") }
++                    }
++                }
++                if (repeatVisible) {
++                    item(key = "repeat") {
++                        ControlIcon(
++                            icon = if (repeating) R.drawable.msr_repeat_one else R.drawable.msr_repeat,
++                            isPlaying = isPlaying,
++                            enabled = true,
++                            selected = repeating,
++                            contentDescription = stringResource(R.string.play_repeat)
++                        ) { listener?.onRepeat() }
++                    }
++                }
++                if (settingsGroup != null) {
++                    item(key = GROUP_SETTINGS) {
++                        ControlIcon(
++                            settingsGroup.icon, isPlaying, true, activeGroup == settingsGroup.key,
++                            groupLabel(settingsGroup), showLabel = true
++                        ) { toggleGroup(settingsGroup.key) }
++                    }
++                }
++            }
++            return
++        }
+         Row(
+             modifier = Modifier.fillMaxWidth(),
+             horizontalArrangement = Arrangement.SpaceBetween,
+@@ -630,7 +777,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+                 if (episodePickerVisible) {
+                     ControlIcon(
+                         R.drawable.msr_auto_awesome_motion, isPlaying, true, false,
+-                        stringResource(R.string.vod_control_episodes), episodeFocusRequester, showLabel = true
++                        stringResource(R.string.vod_control_episodes), controlRequesters["episodes"], showLabel = true
+                     ) { listener?.onCommand("episodes") }
+                 }
+                 if (danmakuToggleVisible) {
+@@ -699,7 +846,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+         var seekActive by remember { mutableStateOf(false) }
+         var seekFraction by remember { mutableStateOf(0f) }
+         LaunchedEffect(controlPanelVisible, controlFocused, activeGroup) {
+-            if (controlPanelVisible && controlFocused && activeGroup == null && preferredControl != "episodes") runCatching { playFocusRequester.requestFocus() }
++            if (controlPanelVisible && controlFocused && activeGroup == null && preferredControl == null) runCatching { playFocusRequester.requestFocus() }
+         }
+         LaunchedEffect(settingsCloseFocus) {
+             if (settingsCloseFocus > 0L) runCatching { playFocusRequester.requestFocus() }
+@@ -820,13 +967,16 @@ class JetStreamVodControlView @JvmOverloads constructor(
+                     requesters[focusedIndex].requestFocus()
+                 }
+             }
++            val drawerBg = if (RexTheme.isLight()) colorScheme.surface.copy(alpha = 0.97f) else Color(0xF7121418)
++            val drawerBorder = if (RexTheme.isLight()) colorScheme.outlineVariant else Color(0xFF2A2E37)
+             Column(
+                 modifier = Modifier
+                     .fillMaxHeight()
+-                    .width(368.dp)
+-                    .padding(vertical = 48.dp, horizontal = 24.dp)
+-                    .clip(RoundedCornerShape(28.dp))
+-                    .background(colorScheme.surface.copy(alpha = 0.96f))
++                    .width(320.dp)
++                    .padding(vertical = 20.dp, horizontal = 16.dp)
++                    .clip(RoundedCornerShape(16.dp))
++                    .background(drawerBg)
++                    .border(BorderStroke(1.dp, drawerBorder), RoundedCornerShape(16.dp))
+                     .onPreviewKeyEvent { event ->
+                         if (!open) return@onPreviewKeyEvent false
+                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+@@ -838,7 +988,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+                             else -> false
+                         }
+                     }
+-                    .padding(vertical = 18.dp)
++                    .padding(vertical = 16.dp)
+             ) {
+                 Text(
+                     text = displayedGroup?.let { groupLabel(it, panelTitle = true) }.orEmpty(),
+@@ -971,10 +1121,12 @@ class JetStreamVodControlView @JvmOverloads constructor(
+         val focused by interactionSource.collectIsFocusedAsState()
+         val focusModifier = focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
+         if (showLabel) {
++            val activeTint = if (selected) TvFocusStyle.SelectedAccent else Color.Unspecified
+             TvActionButton(
+                 onClick = { listener?.onShowControls(); onClick() },
+                 enabled = enabled,
+                 selected = selected,
++                selectedBorder = if (selected) TvFocusStyle.SelectedBorder else Color.Transparent,
+                 interactionSource = interactionSource,
+                 modifier = focusModifier.height(40.dp)
+                     .then(if (label != contentDescription) Modifier.semantics {
+@@ -985,10 +1137,11 @@ class JetStreamVodControlView @JvmOverloads constructor(
+                 Icon(
+                     painter = painterResource(id = icon),
+                     contentDescription = null,
+-                    modifier = Modifier.size(18.dp)
++                    tint = if (activeTint != Color.Unspecified) activeTint else androidx.compose.material3.LocalContentColor.current,
++                    modifier = Modifier.size(17.dp)
+                 )
+-                Spacer(Modifier.width(8.dp))
+-                Text(label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
++                Spacer(Modifier.width(6.dp))
++                Text(label, color = activeTint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+             }
+         } else {
+             val colors = MaterialTheme.colorScheme
+@@ -1050,7 +1203,7 @@ class JetStreamVodControlView @JvmOverloads constructor(
+         val currentProgress by rememberUpdatedState(progress)
+         val height by animateDpAsState(if (focused) 8.dp else 4.dp, animationSpec = tween(JetStreamAnimations.DurationFocus), label = "indicatorHeight")
+         val colorScheme = MaterialTheme.colorScheme
+-        val progressColor = if (selected) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.92f)
++        val progressColor = if (focused || selected) TvFocusStyle.FocusOutline else TvFocusStyle.FocusOutline.copy(alpha = 0.88f)
+         val trackColor = colorScheme.outlineVariant.copy(alpha = 0.72f)
+         val displayProgress = if (selected) seekProgress else progress
+ 
+@@ -1164,13 +1317,21 @@ class JetStreamVodControlView @JvmOverloads constructor(
+                 strokeWidth = height.roundToPx().toFloat(),
+                 cap = StrokeCap.Round
+             )
++            val endX = size.width * displayProgress.coerceIn(0f, 1f)
+             drawLine(
+                 color = progressColor,
+                 start = Offset(0f, y),
+-                end = Offset(size.width * displayProgress.coerceIn(0f, 1f), y),
++                end = Offset(endX, y),
+                 strokeWidth = height.roundToPx().toFloat(),
+                 cap = StrokeCap.Round
+             )
++            if (focused || selected) {
++                drawCircle(
++                    color = progressColor,
++                    radius = 6.dp.toPx(),
++                    center = Offset(endX.coerceIn(6.dp.toPx(), (size.width - 6.dp.toPx()).coerceAtLeast(6.dp.toPx())), y)
++                )
++            }
+         }
+     }
+ 
+@@ -1250,6 +1411,6 @@ class JetStreamVodControlView @JvmOverloads constructor(
+ 
+         private val PLAYLIST_COMMANDS = listOf("episodes", "line", "quality", "prev", "next", "change", "parse", "replay", "reset")
+         private val CAPTION_COMMANDS = listOf("subtitle", "text", "audio", "video", "ai", "ai_language", "danmaku")
+-        private val SETTINGS_COMMANDS = listOf("syncplay_toggle", "syncplay", "scale", "player", "decode", "opening", "ending", "edition", "chapter")
++        private val SETTINGS_COMMANDS = listOf("quality", "parse", "danmaku", "subtitle", "video", "scale", "player", "decode", "opening", "ending", "replay", "reset", "edition", "chapter", "syncplay_toggle", "syncplay")
+     }
+ }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt
 index 94673697dd6773fe1842f5cd6cc75d535f1921eb..e04ace5f521c5a1f9ea3b6449ea4fe70c81fd9d2 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/custom/JetStreamVodDetailView.kt
@@ -3620,6 +4144,48 @@ index 676aa436f31e6326957c501fe85dd0ae35c08075..d23538c3a9d73023af3d6c966d57446d
      }
  
      private void onConfirm(View view) {
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/dialog/VodSelectionDialog.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/dialog/VodSelectionDialog.kt
+index 873bfd11da2a47c5d049bdb89fb819f1c18db266..8926ebd69cf14b81102dbb44f1a7c34cff64e27e 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/dialog/VodSelectionDialog.kt
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/dialog/VodSelectionDialog.kt
+@@ -1,5 +1,6 @@
+ package com.fongmi.android.tv.ui.dialog
+ 
++import android.view.KeyEvent
+ import android.view.LayoutInflater
+ import android.view.ViewGroup
+ import androidx.fragment.app.FragmentActivity
+@@ -38,8 +39,10 @@ class VodSelectionDialog : BasePlaybackSelectionDialog() {
+             )
+ 
+             override fun onBindViewHolder(holder: ChoiceHolder, position: Int) {
+-                holder.binding.text.text = label?.apply(position).orEmpty()
+-                holder.binding.text.isSelected = position == selected
++                val raw = label?.apply(position).orEmpty()
++                val isSelected = position == selected
++                holder.binding.text.text = if (isSelected && !raw.startsWith("✓")) "✓ $raw" else raw
++                holder.binding.text.isSelected = isSelected
+                 holder.itemView.setOnClickListener {
+                     val index = holder.bindingAdapterPosition
+                     if (index !in 0 until itemCount) return@setOnClickListener
+@@ -54,7 +57,16 @@ class VodSelectionDialog : BasePlaybackSelectionDialog() {
+     override fun onStart() {
+         super.onStart()
+         // A restored process no longer owns the source snapshot used by the callback.
+-        if (selection == null || label == null || itemCount == 0) dismissAllowingStateLoss()
++        if (selection == null || label == null || itemCount == 0) {
++            dismissAllowingStateLoss()
++            return
++        }
++        dialog?.setOnKeyListener { _, keyCode, event ->
++            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
++                dismiss()
++                true
++            } else false
++        }
+     }
+ 
+     private class ChoiceHolder(val binding: AdapterChapterBinding) : RecyclerView.ViewHolder(binding.root)
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java b/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
 index 70f11e7cf201555993edbaa3bd95677bb3596fae..596f08c2d90d1bbe3e62e3b878cc36479149b357 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
@@ -5119,10 +5685,10 @@ index 292620fa26a03019244fd5fb0ee96dab40f08592..9673de7100bec39994889db121510f28
 +        android:layout_weight="1" android:layout_marginTop="8dp" />
  </LinearLayout>
 diff --git a/app/src/leanback/res/values-zh-rCN/playback_redesign.xml b/app/src/leanback/res/values-zh-rCN/playback_redesign.xml
-index 6b0c6b1de63d26148302b0ad21ee4f25a19904d5..97cabb324ed23ac4011ab4f2fc1259378d4e0d2b 100644
+index 6b0c6b1de63d26148302b0ad21ee4f25a19904d5..5b3d9baa9a42d64aa182b175d6a193be2a8a2445 100644
 --- a/app/src/leanback/res/values-zh-rCN/playback_redesign.xml
 +++ b/app/src/leanback/res/values-zh-rCN/playback_redesign.xml
-@@ -1,12 +1,20 @@
+@@ -1,15 +1,27 @@
  <?xml version="1.0" encoding="utf-8"?>
  <resources>
 -    <string name="playback_watch_fullscreen">全屏观看</string>
@@ -5146,6 +5712,13 @@ index 6b0c6b1de63d26148302b0ad21ee4f25a19904d5..97cabb324ed23ac4011ab4f2fc125937
      <string name="playback_live_guide">直播</string>
      <string name="playback_live_navigation">选择分类与频道</string>
      <string name="playback_live_programs">节目单 · 返回继续选台</string>
+     <string name="playback_live_now">直播中</string>
+     <string name="playback_seek_hint">左右预览 · 确认跳转 · 返回取消</string>
++    <string name="playback_skip_intro_done">已跳过片头 (%1$s)</string>
++    <string name="playback_skip_intro_marked">已设为片头跳过点 (%1$s)</string>
++    <string name="playback_skip_outro_done">已跳过片尾</string>
++    <string name="playback_skip_outro_marked">已设为片尾跳过点 (剩余 %1$s)</string>
+ </resources>
 diff --git a/app/src/leanback/res/values-zh-rCN/strings_content.xml b/app/src/leanback/res/values-zh-rCN/strings_content.xml
 index 17849ec84cb00f2a8d7d159f63597c5221304b0a..94a8fe6c845b8869ac8001ea0220124fb2ab4bb9 100644
 --- a/app/src/leanback/res/values-zh-rCN/strings_content.xml
@@ -5173,10 +5746,10 @@ index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fb
      <string name="library_mode_applied">模式已切换，返回首页后生效</string>
      <string name="library_play">播放</string>
 diff --git a/app/src/leanback/res/values-zh-rTW/playback_redesign.xml b/app/src/leanback/res/values-zh-rTW/playback_redesign.xml
-index a94b474baeeae7cdc3d6ab4a1862a1003fb8a029..d0061d845869c37e921895ada20a36d33af60143 100644
+index a94b474baeeae7cdc3d6ab4a1862a1003fb8a029..38e3769e194cf7f395296ccbe8f04d5b3325b753 100644
 --- a/app/src/leanback/res/values-zh-rTW/playback_redesign.xml
 +++ b/app/src/leanback/res/values-zh-rTW/playback_redesign.xml
-@@ -1,12 +1,20 @@
+@@ -1,15 +1,27 @@
  <?xml version="1.0" encoding="utf-8"?>
  <resources>
 -    <string name="playback_watch_fullscreen">全螢幕觀看</string>
@@ -5200,6 +5773,13 @@ index a94b474baeeae7cdc3d6ab4a1862a1003fb8a029..d0061d845869c37e921895ada20a36d3
      <string name="playback_live_guide">直播</string>
      <string name="playback_live_navigation">選擇分類與頻道</string>
      <string name="playback_live_programs">節目表 · 返回繼續選台</string>
+     <string name="playback_live_now">直播中</string>
+     <string name="playback_seek_hint">左右預覽 · 確認跳轉 · 返回取消</string>
++    <string name="playback_skip_intro_done">已跳過片頭 (%1$s)</string>
++    <string name="playback_skip_intro_marked">已設為片頭跳過點 (%1$s)</string>
++    <string name="playback_skip_outro_done">已跳過片尾</string>
++    <string name="playback_skip_outro_marked">已設為片尾跳過點 (剩餘 %1$s)</string>
+ </resources>
 diff --git a/app/src/leanback/res/values-zh-rTW/strings_content.xml b/app/src/leanback/res/values-zh-rTW/strings_content.xml
 index 953588d6bb71fc8cab3fe29dfdb7a17cb68439e3..722c49b482eae6482fc7a0fac8b40586379fd4d7 100644
 --- a/app/src/leanback/res/values-zh-rTW/strings_content.xml
@@ -5227,10 +5807,10 @@ index 7932aa52aff90cee532c5e0473f96f15fd7266b1..d57478fab29262acad88b4c6ce982d10
      <string name="library_mode_applied">模式已切換，返回首頁後生效</string>
      <string name="library_play">播放</string>
 diff --git a/app/src/leanback/res/values/playback_redesign.xml b/app/src/leanback/res/values/playback_redesign.xml
-index 22a1f573148fde1eaad19c7481d25bc24a1f94d4..4128703675e83e75be4086805f96d8867e32e1c5 100644
+index 22a1f573148fde1eaad19c7481d25bc24a1f94d4..c26f445471df37cf2af9ae41f91cc14057961e16 100644
 --- a/app/src/leanback/res/values/playback_redesign.xml
 +++ b/app/src/leanback/res/values/playback_redesign.xml
-@@ -1,12 +1,20 @@
+@@ -1,15 +1,27 @@
  <?xml version="1.0" encoding="utf-8"?>
  <resources>
 -    <string name="playback_watch_fullscreen">Watch fullscreen</string>
@@ -5254,6 +5834,13 @@ index 22a1f573148fde1eaad19c7481d25bc24a1f94d4..4128703675e83e75be4086805f96d886
      <string name="playback_live_guide">Live TV</string>
      <string name="playback_live_navigation">Browse categories and channels</string>
      <string name="playback_live_programs">Programme guide · Back to channels</string>
+     <string name="playback_live_now">LIVE</string>
+     <string name="playback_seek_hint">Left or right to preview · OK to seek · Back to cancel</string>
++    <string name="playback_skip_intro_done">Skipped intro (%1$s)</string>
++    <string name="playback_skip_intro_marked">Intro skip point saved (%1$s)</string>
++    <string name="playback_skip_outro_done">Skipped outro</string>
++    <string name="playback_skip_outro_marked">Outro skip point saved (%1$s left)</string>
+ </resources>
 diff --git a/app/src/leanback/res/values/strings_content.xml b/app/src/leanback/res/values/strings_content.xml
 index 0304a106443896f10bb5e44e3bb05814d9f82cac..b64f1eb3cc6523f4fab6c315796a8909c2901950 100644
 --- a/app/src/leanback/res/values/strings_content.xml

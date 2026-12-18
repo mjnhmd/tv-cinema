@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "37d67e2593fa180e449360ada1cc33e648996ce254f0d90a9ef8e74b36f22b4e",
+  "cinemaPatchSha256": "ff8d5b0619e2538fc922432803c6395959aa193b7771e60bf3288d1b34ef5275",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d93e4f9239c100166208fc0709dc8308d1c33ed6cabe277a62831cba632e9785",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "5be68fb11ba3b22df1f2804f0da88bc4887a5945b5bea5a6f80836618951a87c"
@@ -541,6 +541,10 @@
     {
       "source": "distribution/overlay/CinemaRedesignUiTest.java",
       "target": "app/src/test/java/com/fongmi/android/tv/ui/CinemaRedesignUiTest.java"
+    },
+    {
+      "source": "distribution/overlay/CinemaSkipShortcut.java",
+      "target": "app/src/leanback/java/com/fongmi/android/tv/ui/custom/CinemaSkipShortcut.java"
     }
   ],
   "cinemaDanmakuPatchSha256": "b35837aa657a1156cf5e02c7c23c55c7d9f76b2ee321348f0ed056824fd885ed",
