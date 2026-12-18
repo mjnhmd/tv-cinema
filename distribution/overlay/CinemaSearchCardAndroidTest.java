@@ -96,12 +96,12 @@ public final class CinemaSearchCardAndroidTest {
     }
 
     @Test public void compactCardsKeepMetadataVisibleAndTitleTwoLinesAcrossDpadFocus() {
-        Vod item = item("哈利·波特与阿兹卡班的囚徒", "雪花资源·高清线路", "更新至第十二集", "8.6");
-        BaseVodHolder first = add(item, 110);
-        BaseVodHolder second = add(item("很长的电影名称：导演特别剪辑修复版", "备用线路", "1080P 完整版", "9.1"), 110);
-        add(item("短片名", "极速资源", "全24集", ""), 110);
-        add(item("没有评分也没有更新状态的长片名", "", "", ""), 110);
-        add(item("更窄卡片也能独立显示两行信息", "一个特别长的片源名称", "更新至100集·特别版", "9.2"), 94);
+        Vod item = item("哈利·波特与阿兹卡班的囚徒完整典藏版", "雪花资源·高清线路", "更新至第十二集", "8.6");
+        BaseVodHolder first = add(item, 288);
+        BaseVodHolder second = add(item("很长的电影名称：导演特别剪辑修复版", "备用线路", "1080P 完整版", "9.1"), 288);
+        add(item("短片名", "极速资源", "全24集", ""), 288);
+        add(item("没有评分也没有更新状态的长片名", "", "", ""), 288);
+        add(item("更窄卡片也能独立显示两行信息", "一个特别长的片源名称", "更新至100集·特别版", "9.2"), 220);
         NativeUiEvidence.capture("search-cards-unfocused");
         instrumentation.runOnMainSync(() -> {
             assertVisibleMetadata(first);
@@ -109,7 +109,7 @@ public final class CinemaSearchCardAndroidTest {
             assertEquals(2, title.getLayout().getLineCount());
             assertEquals(2, title.getMaxLines());
             assertEquals(0, title.getLayout().getEllipsisCount(1));
-            assertTrue(title.getTop() >= first.view.findViewById(R.id.poster).getBottom());
+            assertTrue(title.getLeft() >= first.view.findViewById(R.id.poster).getRight());
             assertTrue(first.view.requestFocus());
         });
         instrumentation.waitForIdleSync();
@@ -134,11 +134,13 @@ public final class CinemaSearchCardAndroidTest {
 
     @Test public void recycledCardsClearMissingMetadataAndGroupedPayloadUpdatesWithoutFocus() {
         Vod item = item("两行片名测试", "原始线路", "更新至12集", "8.6");
-        BaseVodHolder holder = add(item, 110);
+        BaseVodHolder holder = add(item, 288);
         instrumentation.runOnMainSync(() -> {
             item.setSourceCandidates(List.of(new Vod(), new Vod()));
             holder.updateSourceSummary(item);
-            assertTrue(((TextView) holder.view.findViewById(R.id.remark)).getText().toString().contains("3"));
+            String remarkText = ((TextView) holder.view.findViewById(R.id.remark)).getText().toString();
+            assertTrue(remarkText.contains("更新至12集"));
+            assertTrue(remarkText.contains("3"));
             assertTrue(holder.view.findViewById(R.id.metadata).isShown());
             holder.initView(new Vod());
         });
@@ -176,7 +178,7 @@ public final class CinemaSearchCardAndroidTest {
 
     @Test public void overflowingTitleScrollsOnlyOnFocusAndKeepsItsTwoLineFootprint() {
         String text = "这是一部很长的电影标题，包含导演剪辑版和完整修复版的信息，最后几个字也应该能读到";
-        BaseVodHolder holder = add(item(text, "测试来源", "更新至12集", "8.6"), 110);
+        BaseVodHolder holder = add(item(text, "测试来源", "更新至12集", "8.6"), 220);
         TextView title = holder.view.findViewById(R.id.name);
         await(() -> title.getLayout() != null && !title.isLayoutRequested(), "two-line title layout");
         int titleHeight = value(title::getHeight);
@@ -209,7 +211,7 @@ public final class CinemaSearchCardAndroidTest {
     }
 
     @Test public void fittingTwoLineTitleStaysStillAndFocusedRebindRestartsOnlyForOverflow() {
-        BaseVodHolder holder = add(item("哈利·波特与阿兹卡班的囚徒", "测试来源", "全12集", "8.6"), 110);
+        BaseVodHolder holder = add(item("哈利·波特与阿兹卡班的囚徒", "测试来源", "全12集", "8.6"), 220);
         TextView title = holder.view.findViewById(R.id.name);
         instrumentation.runOnMainSync(() -> assertTrue(holder.view.requestFocus()));
         await(() -> title.getLayout() != null && title.getLayout().getLineCount() == 2
@@ -248,7 +250,7 @@ public final class CinemaSearchCardAndroidTest {
 
     @Test public void englishOverflowScrollsWithStableCardHeight() {
         BaseVodHolder holder = add(item("A very long movie title with a director's cut and a restored edition that must scroll to reveal the ending",
-                "测试来源", "完整版", "8.6"), 110);
+                "测试来源", "完整版", "8.6"), 220);
         TextView title = holder.view.findViewById(R.id.name);
         int height = value(holder.view::getHeight);
         instrumentation.runOnMainSync(() -> assertTrue(holder.view.requestFocus()));
@@ -324,7 +326,7 @@ public final class CinemaSearchCardAndroidTest {
             CinemaSearchPresenter presenter = new CinemaSearchPresenter(new VodPresenter.OnClickListener() {
                 @Override public void onItemClick(Vod vod) { clicks.incrementAndGet(); }
                 @Override public boolean onLongClick(Vod vod) { longClicks.incrementAndGet(); return true; }
-            }, new int[]{dp(width), dp(Math.round(width / .75f))});
+            }, new int[]{dp(width), dp(112)});
             BaseVodHolder holder = (BaseVodHolder) presenter.onCreateViewHolder(row);
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) holder.view.getLayoutParams();
             params.rightMargin = dp(16);
@@ -356,15 +358,17 @@ public final class CinemaSearchCardAndroidTest {
     }
 
     private void assertVisibleMetadata(BaseVodHolder holder) {
+        View poster = holder.view.findViewById(R.id.poster);
         View info = holder.view.findViewById(R.id.info);
         View remark = holder.view.findViewById(R.id.remark);
         View source = holder.view.findViewById(R.id.site);
         assertTrue(info.isShown());
         assertTrue(remark.isShown());
         assertTrue(source.isShown());
-        assertTrue("Metadata lines use separate vertical space", info.getBottom() <= remark.getTop());
-        assertTrue("Source badge fits inside the poster", source.getRight() <= holder.view.getWidth() - dp(7));
-        assertEquals("No side-by-side width competition", info.getWidth(), remark.getWidth());
+        assertTrue("Metadata sits to the right of the poster", source.getLeft() >= poster.getRight());
+        assertTrue("Metadata lines use separate vertical space", source.getBottom() <= remark.getTop());
+        assertTrue("Info stays above remark", info.getBottom() <= remark.getTop());
+        assertTrue("Site and info sit side-by-side without overlap", source.getRight() <= info.getLeft());
     }
 
     private int dp(int value) { return Math.round(value * activity.getResources().getDisplayMetrics().density); }

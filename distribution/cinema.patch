@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle b/app/build.gradle
-index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..4e342a29f533d40edb6efe421e4da1f08f464b98 100644
+index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..efecfd6439c9143ad027a74f514feaecd9a282cc 100644
 --- a/app/build.gradle
 +++ b/app/build.gradle
 @@ -57,6 +57,10 @@ android {
@@ -24,13 +24,14 @@ index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..4e342a29f533d40edb6efe421e4da1f0
              signingConfig = signingConfigs.release
              proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-rules-media.pro'
          }
-@@ -190,11 +194,34 @@ androidComponents {
+@@ -190,11 +194,35 @@ androidComponents {
      }
  }
  
 +// These tests exercise Leanback-only classes, so they belong to the television edition. Upstream
 +// keeps them in the shared test source set, which the phone edition cannot compile.
 +def leanbackOnlyUnitTests = [
++        'com/fongmi/android/tv/ui/CinemaRedesignUiTest.java',
 +        'com/fongmi/android/tv/ui/activity/DiscoverActivityTest.java',
 +        'com/fongmi/android/tv/ui/activity/LibraryResumeTest.java',
 +        'com/fongmi/android/tv/ui/activity/LibrarySearchFocusTest.java',
@@ -60,7 +61,7 @@ index 4b9c87ac668aac34f997a0d1e31bf29d8f6d9831..4e342a29f533d40edb6efe421e4da1f0
      implementation project(':catvod')
      implementation project(':chaquo')
      implementation project(':quickjs')
-@@ -229,6 +256,7 @@ dependencies {
+@@ -229,6 +257,7 @@ dependencies {
      implementation libs.permissionx
      implementation libs.simple.xml
      implementation libs.textdrawable
@@ -1032,7 +1033,7 @@ index 96f20ceb68139814940b9af4ae32f971b30d487b..c309d3c3dee06727f81f85f20ddeb83d
      }
  }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SearchResultsController.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SearchResultsController.java
-index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f07971d4f0 100644
+index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..d28c2c256350dec9e4df6d238e3f41659f397279 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SearchResultsController.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SearchResultsController.java
 @@ -1,5 +1,7 @@
@@ -1054,7 +1055,16 @@ index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f0
      };
      private CollectAdapter mAdapter;
      private PageAdapter mPageAdapter;
-@@ -98,6 +102,7 @@ final class SearchResultsController {
+@@ -63,6 +67,8 @@ final class SearchResultsController {
+     private List<Site> mSites;
+     private View mOldView;
+     private boolean mSearchStarted;
++    private boolean autoFocusedFirstResult;
++    private long searchFocusGeneration;
+     private final List<Vod> mPending = new ArrayList<>();
+     private final List<List<Vod>> rawBatches = new ArrayList<>();
+ 
+@@ -98,6 +104,7 @@ final class SearchResultsController {
          String signature = VodConfig.getCid() + ":" + sites.stream().map(Site::getKey).collect(java.util.stream.Collectors.joining("|"));
          if (next.isEmpty() || isInactive()) return false;
          if (mSearchStarted && (searching || resultCount > 0) && next.equals(keyword) && signature.equals(siteSignature)) {
@@ -1062,7 +1072,16 @@ index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f0
              refreshFilter();
              return false;
          }
-@@ -122,6 +127,8 @@ final class SearchResultsController {
+@@ -116,12 +123,16 @@ final class SearchResultsController {
+         keyword = next;
+         siteSignature = signature;
+         mSites = sites;
+-        mBinding.title.setText(activity.getString(R.string.tv_search_results_title, keyword));
++        mBinding.title.setText(keyword);
++        autoFocusedFirstResult = false;
++        searchFocusGeneration = focus.snapshot();
+         saveKeyword();
+         setPager();
          mAdapter.add(Collect.all());
          mSearchStarted = true;
          searching = !sites.isEmpty();
@@ -1071,7 +1090,7 @@ index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f0
          mPageAdapter.notifyDataSetChanged();
          updateStatus(!sites.isEmpty());
          if (!sites.isEmpty()) {
-@@ -131,6 +138,12 @@ final class SearchResultsController {
+@@ -131,6 +142,12 @@ final class SearchResultsController {
          return true;
      }
  
@@ -1084,7 +1103,44 @@ index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f0
      private void updateStatus(boolean waiting) {
          if (mSites.isEmpty()) mBinding.status.setText(R.string.tv_search_no_sources);
          else if (resultCount > 0) mBinding.status.setText(activity.getString(R.string.tv_search_result_count, resultCount, Math.max(0, mAdapter.getItemCount() - 1)));
-@@ -220,6 +233,7 @@ final class SearchResultsController {
+@@ -172,10 +189,21 @@ final class SearchResultsController {
+         mBinding.recycler.setClipChildren(false);
+         mBinding.recycler.setClipToPadding(false);
+         mBinding.recycler.setClipToOutline(false);
+-        mBinding.recycler.setPadding(ResUtil.dp2px(8), ResUtil.dp2px(6), ResUtil.dp2px(8), ResUtil.dp2px(6));
+-        mBinding.recycler.setHorizontalSpacing(ResUtil.dp2px(16));
++        mBinding.recycler.setPadding(ResUtil.dp2px(4), ResUtil.dp2px(4), ResUtil.dp2px(4), ResUtil.dp2px(4));
++        mBinding.recycler.setHorizontalSpacing(ResUtil.dp2px(10));
+         mBinding.recycler.setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
+-        mBinding.recycler.setAdapter(mAdapter = new CollectAdapter());
++        mAdapter = new CollectAdapter();
++        mAdapter.setOnClickListener(position -> {
++            if (isInactive()) return;
++            App.removeCallbacks(mRunnable);
++            int safe = clampPosition(position);
++            if (safe != RecyclerView.NO_POSITION && mBinding.pager.getCurrentItem() != safe) {
++                mBinding.pager.setCurrentItem(safe);
++            }
++            CollectFragment current = mPageAdapter == null ? null : mPageAdapter.getCurrentFragment();
++            if (current == null || !current.requestFirstItemFocus()) mBinding.pager.requestFocus();
++        });
++        mBinding.recycler.setAdapter(mAdapter);
+     }
+ 
+     private void setViewModel() {
+@@ -199,6 +227,7 @@ final class SearchResultsController {
+         resultCount += items.size();
+         mPending.addAll(items);
+         mAdapter.add(Collect.create(items));
++        mAdapter.setAllCount(resultCount);
+     }
+ 
+     /** Cached source responses make all three modes reversible without another network search. */
+@@ -217,9 +246,11 @@ final class SearchResultsController {
+         mAdapter.clear();
+         setPager();
+         mAdapter.add(Collect.all());
++        autoFocusedFirstResult = true;
          // Grouping mutates visible representatives; old candidates must not bypass a stricter filter.
          for (List<Vod> raw : rawBatches) for (Vod item : raw) if (item != null) item.setSourceCandidates(null);
          for (List<Vod> raw : rawBatches) addFilteredBatch(raw);
@@ -1092,6 +1148,64 @@ index 762989bc40c1afe56a5c7c61cc99e08abfb2d620..8df313bdb968f43d9d05f03a71acc5f0
          mPageAdapter.notifyDataSetChanged();
          updateStatus(searching);
          mBinding.pager.post(this::flushPending);
+@@ -238,6 +269,12 @@ final class SearchResultsController {
+         List<Vod> items = new ArrayList<>(mPending);
+         mPending.clear();
+         fragment.addVideo(items);
++        if (!autoFocusedFirstResult) {
++            autoFocusedFirstResult = true;
++            focus.post(mBinding.pager, searchFocusGeneration, 80, () -> {
++                if (!isInactive() && mBinding.pager.getCurrentItem() == 0) fragment.requestFirstItemFocus();
++            });
++        }
+     }
+ 
+     private void saveKeyword() {
+@@ -304,6 +341,7 @@ final class SearchResultsController {
+     }
+ 
+     void requestFocus(long generation) {
++        searchFocusGeneration = generation;
+         focus.post(mBinding.recycler, generation, 0, () -> {
+             if (isInactive()) return;
+             int position = clampPosition(mBinding.recycler.getSelectedPosition());
+@@ -354,6 +392,7 @@ final class SearchResultsController {
+     class PageAdapter extends FragmentPagerAdapter {
+ 
+         private CollectFragment mAllFragment;
++        private CollectFragment mCurrentFragment;
+         private final List<Fragment> pages = new ArrayList<>();
+ 
+         public PageAdapter(@NonNull FragmentManager fm) {
+@@ -384,9 +423,13 @@ final class SearchResultsController {
+         @Override
+         public void setPrimaryItem(@NonNull ViewGroup container, int position, @NonNull Object object) {
+             super.setPrimaryItem(container, position, object);
+-            if (position != 0 || !(object instanceof CollectFragment fragment)) return;
+-            mAllFragment = fragment;
+-            flushPending(fragment);
++            if (object instanceof CollectFragment fragment) {
++                mCurrentFragment = fragment;
++                if (position == 0) {
++                    mAllFragment = fragment;
++                    flushPending(fragment);
++                }
++            }
+         }
+ 
+         @Nullable
+@@ -394,6 +437,11 @@ final class SearchResultsController {
+             return mAllFragment;
+         }
+ 
++        @Nullable
++        private CollectFragment getCurrentFragment() {
++            return mCurrentFragment;
++        }
++
+         @Nullable
+         @Override
+         public Parcelable saveState() {
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java
 index f211a37036c42d0ff850113bf105c59be31ac723..6fd306a23dfdc55ad2fbc158c8919b9a2859d303 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/SettingActivity.java
@@ -1856,6 +1970,92 @@ index 8e08ccbcf67c8f4a9620f93fe4256f2a539adafc..ea0f82679c72b9e30cfbf63b692a1c85
          if (BrowseExperienceSettings.isHistoryActionsEnabled()) {
              onLongClick(item);
              return;
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/adapter/CollectAdapter.java b/app/src/leanback/java/com/fongmi/android/tv/ui/adapter/CollectAdapter.java
+index cb3ddc5bedb3b486ee359fd6b55f1743bf493bf9..9ca17defbce8f6d4f43024c6f154172f0ad012ae 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/adapter/CollectAdapter.java
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/adapter/CollectAdapter.java
+@@ -4,6 +4,7 @@ import android.view.LayoutInflater;
+ import android.view.ViewGroup;
+ 
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import androidx.recyclerview.widget.RecyclerView;
+ 
+ import com.fongmi.android.tv.bean.Collect;
+@@ -14,18 +15,38 @@ import java.util.List;
+ 
+ public class CollectAdapter extends RecyclerView.Adapter<CollectAdapter.ViewHolder> {
+ 
++    private static final String PAYLOAD_COUNT = "count";
++
++    public interface OnClickListener {
++        void onItemClick(int position);
++    }
++
+     private final List<Collect> mItems;
++    @Nullable private OnClickListener mListener;
++    private int mAllCount;
+ 
+     public CollectAdapter() {
+         mItems = new ArrayList<>();
+     }
+ 
++    public void setOnClickListener(@Nullable OnClickListener listener) {
++        mListener = listener;
++    }
++
+     public void add(Collect item) {
+         mItems.add(item);
+         notifyItemInserted(mItems.size() - 1);
+     }
+ 
++    public void setAllCount(int count) {
++        int next = Math.max(0, count);
++        if (mAllCount == next) return;
++        mAllCount = next;
++        if (!mItems.isEmpty()) notifyItemChanged(0, PAYLOAD_COUNT);
++    }
++
+     public void clear() {
++        mAllCount = 0;
+         mItems.clear();
+         notifyDataSetChanged();
+     }
+@@ -49,8 +70,32 @@ public class CollectAdapter extends RecyclerView.Adapter<CollectAdapter.ViewHold
+     @Override
+     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
+         Collect item = mItems.get(position);
+-        holder.binding.getRoot().setOnClickListener(null);
+-        holder.binding.text.setText(item.getSite().getName());
++        holder.binding.text.setText(formatTabLabel(item.getSite().getName(), position, item.getList().size(), mAllCount));
++        if (mListener == null) {
++            holder.binding.getRoot().setOnClickListener(null);
++        } else {
++            holder.binding.getRoot().setOnClickListener(v -> {
++                int pos = holder.getBindingAdapterPosition();
++                if (pos != RecyclerView.NO_POSITION && mListener != null) mListener.onItemClick(pos);
++            });
++        }
++    }
++
++    @Override
++    public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
++        if (payloads.isEmpty()) {
++            super.onBindViewHolder(holder, position, payloads);
++            return;
++        }
++        Collect item = mItems.get(position);
++        holder.binding.text.setText(formatTabLabel(item.getSite().getName(), position, item.getList().size(), mAllCount));
++    }
++
++    public static String formatTabLabel(String name, int position, int siteCount, int allCount) {
++        String base = name == null ? "" : name.trim();
++        int count = position == 0 ? allCount : siteCount;
++        if (base.isEmpty()) return count > 0 ? String.valueOf(count) : "";
++        return count > 0 ? base + " " + count : base;
+     }
+ 
+     public static class ViewHolder extends RecyclerView.ViewHolder {
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/components/TvFocusComponents.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/components/TvFocusComponents.kt
 index 44edc0f4f39f2b8d5c7f189f6e6305c2f5cb2382..a6e4af7c4fadac59d1a94a816686b003fefb742a 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/components/TvFocusComponents.kt
@@ -2955,7 +3155,7 @@ index 676aa436f31e6326957c501fe85dd0ae35c08075..d23538c3a9d73023af3d6c966d57446d
  
      private void onConfirm(View view) {
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java b/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
-index 70f11e7cf201555993edbaa3bd95677bb3596fae..61b5ee8c7b7d7251c7b8fe54e5bde3a61be6f033 100644
+index 70f11e7cf201555993edbaa3bd95677bb3596fae..596f08c2d90d1bbe3e62e3b878cc36479149b357 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
 @@ -1,5 +1,7 @@
@@ -2974,6 +3174,37 @@ index 70f11e7cf201555993edbaa3bd95677bb3596fae..61b5ee8c7b7d7251c7b8fe54e5bde3a6
  import com.fongmi.android.tv.utils.ResUtil;
  import com.fongmi.android.tv.setting.SourceSelectionSetting;
  import com.fongmi.android.tv.source.SourceAggregator;
+@@ -41,7 +44,8 @@ import java.util.List;
+ 
+ public class CollectFragment extends BaseFragment implements CustomScroller.Callback, VodPresenter.OnClickListener {
+ 
+-    private static final int ROW_HORIZONTAL_SPACING = 16;
++    private static final int ROW_HORIZONTAL_SPACING = 12;
++    private static final int CARD_HEIGHT_DP = 112;
+ 
+     private FragmentTypeBinding mBinding;
+     private ArrayObjectAdapter mAdapter;
+@@ -93,16 +97,15 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
+ 
+     private void setRecyclerView() {
+         CustomSelector selector = new CustomSelector();
+-        selector.addPresenter(ListRow.class, new CustomRowPresenter(16), VodPresenter.class);
++        selector.addPresenter(ListRow.class, new CustomRowPresenter(ROW_HORIZONTAL_SPACING), VodPresenter.class);
+         if (mAdapter == null) mAdapter = new ArrayObjectAdapter(selector);
+         mBinding.recycler.setAdapter(new ItemBridgeAdapter(mAdapter));
+         if (mScroller == null) mScroller = new CustomScroller(this);
+         mBinding.recycler.addOnScrollListener(mScroller);
+         if (!isCompact()) mBinding.recycler.setHeader(getActivity(), R.id.recyclerPanel, R.id.recycler);
+-        // Insets are inside the page viewport, so scaled edge cards remain fully visible.
+-        int focusInset = ResUtil.dp2px(8);
+-        mBinding.recycler.setPadding(focusInset, ResUtil.dp2px(12), focusInset, ResUtil.dp2px(isCompact() ? 24 : 40));
+-        mBinding.recycler.setVerticalSpacing(ResUtil.dp2px(16));
++        int focusInset = ResUtil.dp2px(4);
++        mBinding.recycler.setPadding(focusInset, ResUtil.dp2px(6), focusInset, ResUtil.dp2px(isCompact() ? 16 : 20));
++        mBinding.recycler.setVerticalSpacing(ResUtil.dp2px(12));
+     }
+ 
+     private void restoreItems() {
 @@ -190,7 +193,7 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
          if (activity == null || !isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
          if (checkLastSize(items)) return;
@@ -2983,7 +3214,35 @@ index 70f11e7cf201555993edbaa3bd95677bb3596fae..61b5ee8c7b7d7251c7b8fe54e5bde3a6
          for (List<Vod> part : Lists.partition(items, getColumn())) {
              mLast = new ArrayObjectAdapter(presenter);
              mLast.addAll(0, part);
-@@ -234,6 +237,8 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
+@@ -211,10 +214,10 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
+     private int[] getPageSpec(Style style) {
+         int column = getColumn();
+         int available = mBinding.recycler.getWidth();
+-        if (available <= 0) available = ResUtil.getScreenWidth() - ResUtil.dp2px(isCompact() ? 464 : 96);
++        if (available <= 0) available = ResUtil.getScreenWidth() - ResUtil.dp2px(isCompact() ? 464 : 72);
+         available -= mBinding.recycler.getPaddingLeft() + mBinding.recycler.getPaddingRight();
+         int width = Math.max(1, (available - ResUtil.dp2px(ROW_HORIZONTAL_SPACING * (column - 1))) / column);
+-        return new int[]{width, Math.round(width / 0.75f)};
++        return new int[]{width, ResUtil.dp2px(CARD_HEIGHT_DP)};
+     }
+ 
+     private boolean isCompact() {
+@@ -222,7 +225,13 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
+     }
+ 
+     private int getColumn() {
+-        return isCompact() ? 4 : Product.getColumn();
++        return isCompact() ? 2 : 3;
++    }
++
++    public boolean requestFirstItemFocus() {
++        if (!isInteractive() || mAdapter == null || mAdapter.size() == 0) return false;
++        mBinding.recycler.setSelectedPosition(0);
++        return mBinding.recycler.requestFocus();
+     }
+ 
+     @Override
+@@ -234,6 +243,8 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
      public void onItemClick(Vod item, View poster) {
          Activity activity = getActiveActivity();
          if (activity == null) return;
@@ -3745,6 +4004,134 @@ index af515571d1536d2ff0d3cd85157010c43bc3d532..c10d8234d9b34308a99cbb73c71b2080
  }
  
  /**
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt b/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt
+index c1fab9cd7637dd775cdabf155d941739d810aed4..81a21ebd12114965ee341c30d98c72363a540aba 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/theme/JetStreamPalette.kt
+@@ -39,24 +39,24 @@ data class JetStreamAccentPalette(
+ object JetStreamPalette {
+ 
+     @get:ColorInt private val SURFACE get() = if (RexTheme.isLight) 0xFFF9FAFF.toInt() else 0xFF17181C.toInt()
+-    @get:ColorInt private val SURFACE_CONTAINER get() = if (RexTheme.isLight) 0xFFEEF1F8.toInt() else 0xFF1D1F23.toInt()
+-    @get:ColorInt private val SURFACE_CONTAINER_HIGH get() = if (RexTheme.isLight) 0xFFE6EAF3.toInt() else 0xFF27292E.toInt()
+-    @get:ColorInt private val SURFACE_CONTAINER_HIGHEST get() = if (RexTheme.isLight) 0xFFDDE2EE.toInt() else 0xFF32343A.toInt()
+-    @get:ColorInt private val ON_SURFACE get() = if (RexTheme.isLight) 0xFF1A2030.toInt() else 0xFFF2F2F2.toInt()
+-    @get:ColorInt private val ON_SURFACE_VARIANT get() = if (RexTheme.isLight) 0xFF4D5669.toInt() else 0xFFB9BBC2.toInt()
+-    @get:ColorInt private val OUTLINE get() = if (RexTheme.isLight) 0xFF70798B.toInt() else 0xFF898B93.toInt()
+-    @get:ColorInt private val OUTLINE_VARIANT get() = if (RexTheme.isLight) 0xFFCAD1DF.toInt() else 0xFF373940.toInt()
++    @get:ColorInt private val SURFACE_CONTAINER get() = if (RexTheme.isLight) 0xFFEEF1F8.toInt() else 0xFF1B1D21.toInt()
++    @get:ColorInt private val SURFACE_CONTAINER_HIGH get() = if (RexTheme.isLight) 0xFFE6EAF3.toInt() else 0xFF24272C.toInt()
++    @get:ColorInt private val SURFACE_CONTAINER_HIGHEST get() = if (RexTheme.isLight) 0xFFDDE2EE.toInt() else 0xFF30343B.toInt()
++    @get:ColorInt private val ON_SURFACE get() = if (RexTheme.isLight) 0xFF1A2030.toInt() else 0xFFF5F3EE.toInt()
++    @get:ColorInt private val ON_SURFACE_VARIANT get() = if (RexTheme.isLight) 0xFF4D5669.toInt() else 0xFFB3B5BA.toInt()
++    @get:ColorInt private val OUTLINE get() = if (RexTheme.isLight) 0xFF70798B.toInt() else 0xFF8E939B.toInt()
++    @get:ColorInt private val OUTLINE_VARIANT get() = if (RexTheme.isLight) 0xFFCAD1DF.toInt() else 0xFF2E323A.toInt()
+     @get:ColorInt private val ERROR get() = if (RexTheme.isLight) 0xFFBA1A1A.toInt() else 0xFFFFB4AB.toInt()
+     @get:ColorInt private val ON_ERROR get() = if (RexTheme.isLight) 0xFFFFFFFF.toInt() else 0xFF690005.toInt()
+     @get:ColorInt private val ERROR_CONTAINER get() = if (RexTheme.isLight) 0xFFFFDAD6.toInt() else 0xFF93000A.toInt()
+     @get:ColorInt private val ON_ERROR_CONTAINER get() = if (RexTheme.isLight) 0xFF410002.toInt() else 0xFFFFDAD6.toInt()
+-    @get:ColorInt private val BACKGROUND get() = if (RexTheme.isLight) 0xFFF3F5FA.toInt() else 0xFF101114.toInt()
+-    @get:ColorInt private val ON_BACKGROUND get() = if (RexTheme.isLight) 0xFF1A2030.toInt() else 0xFFF2F2F2.toInt()
++    @get:ColorInt private val BACKGROUND get() = if (RexTheme.isLight) 0xFFF3F5FA.toInt() else 0xFF101113.toInt()
++    @get:ColorInt private val ON_BACKGROUND get() = if (RexTheme.isLight) 0xFF1A2030.toInt() else 0xFFF5F3EE.toInt()
+     @get:ColorInt private val SCRIM_LIGHT get() = if (RexTheme.isLight) 0x141A2030 else 0x14FFFFFF
+     @get:ColorInt private val SCRIM_MEDIUM get() = if (RexTheme.isLight) 0x291A2030 else 0x29FFFFFF
+     @get:ColorInt private val SCRIM_HEAVY get() = if (RexTheme.isLight) 0x3D1A2030 else 0x3DFFFFFF
+-    @get:ColorInt private val OVERLAY_SURFACE get() = if (RexTheme.isLight) 0xF2F9FAFF.toInt() else 0xF017181C.toInt()
+-    @get:ColorInt private val OVERLAY_SURFACE_LIGHT get() = if (RexTheme.isLight) 0xDDF9FAFF.toInt() else 0xC017181C.toInt()
++    @get:ColorInt private val OVERLAY_SURFACE get() = if (RexTheme.isLight) 0xF2F9FAFF.toInt() else 0xF7121418.toInt()
++    @get:ColorInt private val OVERLAY_SURFACE_LIGHT get() = if (RexTheme.isLight) 0xDDF9FAFF.toInt() else 0xE6121418.toInt()
+     @ColorInt private val STAR_BLUE_SEED = 0xFF4870E0.toInt()
+ 
+     private val controlStates = arrayOf(
+@@ -243,10 +243,10 @@ object JetStreamPalette {
+             tertiary = accent.primary, onTertiary = accent.onPrimary,
+             tertiaryContainer = accent.primaryContainer, onTertiaryContainer = accent.onPrimaryContainer
+         ) else accent.copy(
+-            primary = 0xFFF2F2F2.toInt(), onPrimary = 0xFF17181C.toInt(),
+-            primaryContainer = 0xFF41454E.toInt(), onPrimaryContainer = 0xFFF2F2F2.toInt(),
+-            secondary = 0xFFD2D3D8.toInt(), onSecondary = 0xFF17181C.toInt(),
+-            secondaryContainer = 0xFF35373D.toInt(), onSecondaryContainer = 0xFFF2F2F2.toInt(),
++            primary = 0xFFF2C46D.toInt(), onPrimary = 0xFF17140E.toInt(),
++            primaryContainer = 0xFF37342C.toInt(), onPrimaryContainer = 0xFFFFF4DC.toInt(),
++            secondary = 0xFF7FDBB6.toInt(), onSecondary = 0xFF0F2019.toInt(),
++            secondaryContainer = 0xFF1E342C.toInt(), onSecondaryContainer = 0xFFBDF5DC.toInt(),
+             tertiary = accent.primary, onTertiary = accent.onPrimary,
+             tertiaryContainer = accent.primaryContainer, onTertiaryContainer = accent.onPrimaryContainer
+         )
+@@ -358,27 +358,28 @@ object JetStreamPalette {
+         return ColorStateList(
+             controlStates,
+             intArrayOf(
+-                0xFF41454E.toInt(),
+-                0xFF505560.toInt(),
+-                0xFF35383F.toInt(),
+-                0xFF35383F.toInt(),
+-                0xFF35383F.toInt(),
+-                0xFF24262B.toInt()
++                0xFF37342C.toInt(),
++                0xFF453F32.toInt(),
++                0xFF1E342C.toInt(),
++                0xFF1E342C.toInt(),
++                0xFF1E342C.toInt(),
++                0xFF24272C.toInt()
+             )
+         )
+     }
+ 
+     @JvmStatic
+     fun controlOutline(): ColorStateList {
+-        val focusOutline = if (RexTheme.isLight) OUTLINE else 0xFFC5C8D0.toInt()
++        val focusOutline = if (RexTheme.isLight) OUTLINE else 0xFFF2C46D.toInt()
++        val selectedOutline = if (RexTheme.isLight) OUTLINE else 0xFF7FDBB6.toInt()
+         return ColorStateList(
+             controlStates,
+             intArrayOf(
+                 focusOutline,
+                 focusOutline,
+-                OUTLINE,
+-                OUTLINE,
+-                OUTLINE,
++                selectedOutline,
++                selectedOutline,
++                selectedOutline,
+                 OUTLINE_VARIANT
+             )
+         )
+@@ -584,7 +585,7 @@ object JetStreamPalette {
+                 intArrayOf(android.R.attr.state_focused),
+                 intArrayOf()
+             ),
+-            intArrayOf(OUTLINE, palette.onPrimary, palette.primary, ON_SURFACE_VARIANT)
++            intArrayOf(OUTLINE, if (RexTheme.isLight) palette.onPrimary else palette.secondary, palette.primary, ON_SURFACE_VARIANT)
+         )
+     }
+ 
+@@ -597,7 +598,7 @@ object JetStreamPalette {
+                 intArrayOf(android.R.attr.state_focused),
+                 intArrayOf()
+             ),
+-            intArrayOf(OUTLINE_VARIANT, if (RexTheme.isLight) palette.primary else palette.primaryContainer, palette.secondaryContainer, OUTLINE_VARIANT)
++            intArrayOf(OUTLINE_VARIANT, if (RexTheme.isLight) palette.primary else palette.secondaryContainer, palette.primaryContainer, OUTLINE_VARIANT)
+         )
+     }
+ 
+diff --git a/app/src/leanback/res/layout/activity_collect.xml b/app/src/leanback/res/layout/activity_collect.xml
+index 1c981986eeb7ef16ee254a02e4fbf6a9f5a33263..ea1f1277fbeb361cd1e3dabae3542becbf587664 100644
+--- a/app/src/leanback/res/layout/activity_collect.xml
++++ b/app/src/leanback/res/layout/activity_collect.xml
+@@ -4,8 +4,9 @@
+     <com.fongmi.android.tv.ui.custom.JetStreamPageBackgroundView
+         android:layout_width="match_parent" android:layout_height="match_parent" />
+     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+-        android:orientation="vertical" android:paddingStart="48dp" android:paddingEnd="48dp"
+-        android:paddingTop="32dp" android:paddingBottom="24dp">
++        android:orientation="vertical" android:paddingStart="36dp" android:paddingEnd="36dp"
++        android:paddingTop="24dp" android:paddingBottom="18dp"
++        android:clipChildren="false" android:clipToPadding="false">
+         <include android:id="@+id/results" layout="@layout/view_search_results"
+             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+     </LinearLayout>
 diff --git a/app/src/leanback/res/layout/activity_my.xml b/app/src/leanback/res/layout/activity_my.xml
 index d28e5a0bae5ded4d78fe81f4fda72dd286b3f814..784aa678ecac70bfb2399f321faf0c35a9d76029 100644
 --- a/app/src/leanback/res/layout/activity_my.xml
@@ -4163,6 +4550,74 @@ index e1756c3a201c66d88454a48dcf3bea48cf3d6adc..2377a05d4396117423defba019925fbf
          <com.fongmi.android.tv.ui.custom.JetStreamControlUpDownView
              android:id="@+id/opening"
              android:layout_width="wrap_content"
+diff --git a/app/src/leanback/res/layout/view_search_results.xml b/app/src/leanback/res/layout/view_search_results.xml
+index 292620fa26a03019244fd5fb0ee96dab40f08592..9673de7100bec39994889db121510f28078327c4 100644
+--- a/app/src/leanback/res/layout/view_search_results.xml
++++ b/app/src/leanback/res/layout/view_search_results.xml
+@@ -4,37 +4,40 @@
+     android:layout_width="match_parent" android:layout_height="match_parent"
+     android:orientation="vertical" android:clipChildren="false" android:clipToPadding="false">
+ 
+-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
++    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp"
+         android:orientation="horizontal" android:gravity="center_vertical"
+         android:clipChildren="false" android:clipToPadding="false">
+ 
+         <com.fongmi.android.tv.ui.custom.JetStreamSectionHeaderView
+-            android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content"
+-            android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textSize="24sp" />
++            android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
++            android:maxWidth="360dp" android:ellipsize="end" android:maxLines="1" android:textSize="24sp" />
++
++        <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
++            android:id="@+id/status" android:layout_width="0dp" android:layout_height="wrap_content"
++            android:layout_weight="1" android:layout_marginStart="14dp"
++            android:ellipsize="end" android:singleLine="true" android:textSize="14sp" />
+ 
+         <com.fongmi.android.tv.ui.custom.JetStreamChipRoundTextView
+-            android:id="@+id/relevance" android:layout_width="wrap_content" android:layout_height="40dp"
+-            android:layout_marginStart="16dp" android:minWidth="112dp"
++            android:id="@+id/relevance" android:layout_width="wrap_content" android:layout_height="38dp"
++            android:layout_marginStart="14dp" android:minWidth="108dp"
+             android:focusable="true" android:focusableInTouchMode="true"
+             android:clickable="true" android:gravity="center"
+             android:nextFocusDown="@id/recycler" android:textSize="13sp"
+             android:text="@string/search_relevance_legacy" />
+     </LinearLayout>
+ 
+-    <com.fongmi.android.tv.ui.custom.JetStreamSupportingLabelTextView
+-        android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+-        android:layout_marginTop="6dp" android:textSize="13sp" />
+-
+     <LinearLayout android:id="@+id/recyclerPanel"
+         android:layout_width="match_parent" android:layout_height="wrap_content"
+         android:layout_marginTop="10dp" android:orientation="vertical"
+         android:clipChildren="false" android:clipToPadding="false">
+         <com.fongmi.android.tv.ui.custom.JetStreamHorizontalGridView
+             android:id="@+id/recycler" android:layout_width="match_parent" android:layout_height="wrap_content"
++            android:nextFocusUp="@id/relevance"
++            android:nextFocusDown="@id/pager"
+             app:focusOutEnd="true" app:focusOutFront="true" />
+     </LinearLayout>
+ 
+     <com.fongmi.android.tv.ui.custom.JetStreamPageViewPager
+         android:id="@+id/pager" android:layout_width="match_parent" android:layout_height="0dp"
+-        android:layout_weight="1" android:layout_marginTop="12dp" />
++        android:layout_weight="1" android:layout_marginTop="8dp" />
+ </LinearLayout>
+diff --git a/app/src/leanback/res/values-zh-rCN/strings_content.xml b/app/src/leanback/res/values-zh-rCN/strings_content.xml
+index 17849ec84cb00f2a8d7d159f63597c5221304b0a..94a8fe6c845b8869ac8001ea0220124fb2ab4bb9 100644
+--- a/app/src/leanback/res/values-zh-rCN/strings_content.xml
++++ b/app/src/leanback/res/values-zh-rCN/strings_content.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="tv_search_results_title">“%1$s”的搜索结果</string>
+-    <string name="tv_search_result_count">%1$d 个条目 · %2$d 个来源</string>
++    <string name="tv_search_result_count">%2$d 个站点 · %1$d 条结果</string>
+     <string name="tv_search_waiting">正在搜索已启用的来源…</string>
+     <string name="tv_search_empty">暂无结果，试试其他片名或切换搜索源。</string>
+     <string name="tv_search_no_sources">请先启用可搜索的来源。</string>
 diff --git a/app/src/leanback/res/values-zh-rCN/strings_library.xml b/app/src/leanback/res/values-zh-rCN/strings_library.xml
 index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fbdc52e123 100644
 --- a/app/src/leanback/res/values-zh-rCN/strings_library.xml
@@ -4176,6 +4631,19 @@ index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fb
      <string name="library_mode_apply">应用模式</string>
      <string name="library_mode_applied">模式已切换，返回首页后生效</string>
      <string name="library_play">播放</string>
+diff --git a/app/src/leanback/res/values-zh-rTW/strings_content.xml b/app/src/leanback/res/values-zh-rTW/strings_content.xml
+index 953588d6bb71fc8cab3fe29dfdb7a17cb68439e3..722c49b482eae6482fc7a0fac8b40586379fd4d7 100644
+--- a/app/src/leanback/res/values-zh-rTW/strings_content.xml
++++ b/app/src/leanback/res/values-zh-rTW/strings_content.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="tv_search_results_title">“%1$s”的搜尋結果</string>
+-    <string name="tv_search_result_count">%1$d 個條目 · %2$d 個來源</string>
++    <string name="tv_search_result_count">%2$d 個站點 · %1$d 條結果</string>
+     <string name="tv_search_waiting">正在搜尋已啟用的來源…</string>
+     <string name="tv_search_empty">暫無結果，試試其他片名或切換搜尋源。</string>
+     <string name="tv_search_no_sources">請先啟用可搜尋的來源。</string>
 diff --git a/app/src/leanback/res/values-zh-rTW/strings_library.xml b/app/src/leanback/res/values-zh-rTW/strings_library.xml
 index 7932aa52aff90cee532c5e0473f96f15fd7266b1..d57478fab29262acad88b4c6ce982d10600a390e 100644
 --- a/app/src/leanback/res/values-zh-rTW/strings_library.xml
@@ -4189,6 +4657,19 @@ index 7932aa52aff90cee532c5e0473f96f15fd7266b1..d57478fab29262acad88b4c6ce982d10
      <string name="library_mode_apply">應用模式</string>
      <string name="library_mode_applied">模式已切換，返回首頁後生效</string>
      <string name="library_play">播放</string>
+diff --git a/app/src/leanback/res/values/strings_content.xml b/app/src/leanback/res/values/strings_content.xml
+index 0304a106443896f10bb5e44e3bb05814d9f82cac..b64f1eb3cc6523f4fab6c315796a8909c2901950 100644
+--- a/app/src/leanback/res/values/strings_content.xml
++++ b/app/src/leanback/res/values/strings_content.xml
+@@ -2,7 +2,7 @@
+ <resources>
+     <string name="tv_metadata_separator" translatable="false">·</string>
+     <string name="tv_search_results_title">Results for “%1$s”</string>
+-    <string name="tv_search_result_count">%1$d matches · %2$d sources</string>
++    <string name="tv_search_result_count">%2$d sites · %1$d results</string>
+     <string name="tv_search_waiting">Searching your enabled sources…</string>
+     <string name="tv_search_empty">No matches. Try another title or change sources.</string>
+     <string name="tv_search_no_sources">Enable a searchable source to see results.</string>
 diff --git a/app/src/leanback/res/values/strings_library.xml b/app/src/leanback/res/values/strings_library.xml
 index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fbdc52e123 100644
 --- a/app/src/leanback/res/values/strings_library.xml
@@ -6732,6 +7213,74 @@ index 4ce05987dcb6550f14e26f6b103a9abb1b54e256..b5ff5f2dbff7ef06229e386e0d7ae0e7
      <string name="update_download_verifying">正在驗證安裝包…</string>
      <string name="update_download_wrong_package">下載的安裝包屬於其他應用程式，無法更新</string>
      <string name="update_download_wrong_version">下載的安裝包與待更新版本不一致</string>
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+index b20e18d9c266c47bc522ac3ffc34fd13e75554b5..50276d6f5e31bc0c78da247e19ed7d5efec21093 100644
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -28,26 +28,26 @@
+     <color name="white_90">#E6FFFFFF</color>
+ 
+     <!-- JetStream Material Design 3 Color Palette -->
+-    <color name="jetstream_surface">#1A1C1E</color>
+-    <color name="jetstream_surface_container">#1E2022</color>
+-    <color name="jetstream_surface_container_high">#292B2D</color>
+-    <color name="jetstream_surface_container_highest">#33353A</color>
+-    <color name="jetstream_on_surface">#E3E2E6</color>
+-    <color name="jetstream_on_surface_variant">#C4C6CF</color>
+-    <color name="jetstream_outline">#8E9099</color>
+-    <color name="jetstream_outline_variant">#44464F</color>
++    <color name="jetstream_surface">#17181C</color>
++    <color name="jetstream_surface_container">#1B1D21</color>
++    <color name="jetstream_surface_container_high">#24272C</color>
++    <color name="jetstream_surface_container_highest">#30343B</color>
++    <color name="jetstream_on_surface">#F5F3EE</color>
++    <color name="jetstream_on_surface_variant">#B3B5BA</color>
++    <color name="jetstream_outline">#8E939B</color>
++    <color name="jetstream_outline_variant">#2E323A</color>
+ 
+-    <!-- Primary Colors -->
+-    <color name="jetstream_primary">#AEBEF4</color>
+-    <color name="jetstream_on_primary">#0E2F7A</color>
+-    <color name="jetstream_primary_container">#2B4690</color>
+-    <color name="jetstream_on_primary_container">#D9E2FF</color>
++    <!-- Primary Colors (Focus Highlight: Amber Gold) -->
++    <color name="jetstream_primary">#F2C46D</color>
++    <color name="jetstream_on_primary">#17140E</color>
++    <color name="jetstream_primary_container">#37342C</color>
++    <color name="jetstream_on_primary_container">#FFF4DC</color>
+ 
+-    <!-- Secondary Colors -->
+-    <color name="jetstream_secondary">#BEC6DC</color>
+-    <color name="jetstream_on_secondary">#283041</color>
+-    <color name="jetstream_secondary_container">#3F4759</color>
+-    <color name="jetstream_on_secondary_container">#DAE2F9</color>
++    <!-- Secondary Colors (Active / Playing: Emerald Green) -->
++    <color name="jetstream_secondary">#7FDBB6</color>
++    <color name="jetstream_on_secondary">#0F2019</color>
++    <color name="jetstream_secondary_container">#1E342C</color>
++    <color name="jetstream_on_secondary_container">#BDF5DC</color>
+ 
+     <!-- Tertiary Colors -->
+     <color name="jetstream_tertiary">#DEBCDF</color>
+@@ -62,14 +62,14 @@
+     <color name="jetstream_on_error_container">#FFDAD6</color>
+ 
+     <!-- Background Colors -->
+-    <color name="jetstream_background">#11131A</color>
+-    <color name="jetstream_on_background">#E3E2E6</color>
++    <color name="jetstream_background">#101113</color>
++    <color name="jetstream_on_background">#F5F3EE</color>
+ 
+     <!-- Scrim Colors for overlays -->
+     <color name="jetstream_scrim_light">#14FFFFFF</color>
+     <color name="jetstream_scrim_medium">#29FFFFFF</color>
+     <color name="jetstream_scrim_heavy">#3DFFFFFF</color>
+-    <color name="jetstream_overlay_surface">#CC1A1C1E</color>
+-    <color name="jetstream_overlay_surface_light">#661A1C1E</color>
++    <color name="jetstream_overlay_surface">#F7121418</color>
++    <color name="jetstream_overlay_surface_light">#E6121418</color>
+ 
+ </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
 index 6687d9674247226640afe5cf5f94e91d5a461b13..03a2e0b45b4d70d94e3440f605f5fd9ccdfd4e37 100644
 --- a/app/src/main/res/values/strings.xml
