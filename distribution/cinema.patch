@@ -10646,10 +10646,10 @@ index a57a74434068da1919d9fb887bc70f764f68a9dc..dc1af6a6947148c4d3cb7608684de38e
 +    }
  }
 diff --git a/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java b/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java
-index 10a561108e7a33e7235a43ee6027e07a43feb9af..f9014f3c5c9609334bc988d90ac8496d6efdaef3 100644
+index 10a561108e7a33e7235a43ee6027e07a43feb9af..5351191c5e66d61b5ab24aefdd0b5caf8db1a6d5 100644
 --- a/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java
 +++ b/app/src/test/java/com/fongmi/android/tv/model/BoundedSearchBatchTest.java
-@@ -179,6 +179,129 @@ public class BoundedSearchBatchTest {
+@@ -179,6 +179,136 @@ public class BoundedSearchBatchTest {
          } finally { release.countDown(); batch.stop(); }
      }
  
@@ -10736,12 +10736,13 @@ index 10a561108e7a33e7235a43ee6027e07a43feb9af..f9014f3c5c9609334bc988d90ac8496d
 +            assertTrue(socketTimeoutDone.await(3, TimeUnit.SECONDS));
 +            assertFalse("Early SocketTimeoutException must report allFinished=false", socketTimeoutFlag.get());
 +
-+            // Timeout thrown after CallTimeout input-dialog suspension (where redactFailure wraps exception) -> still complete(false).
++            // Timeout thrown after CallTimeout dialog use (where redactFailure converts exception to generic Exception) -> still complete(false).
 +            CountDownLatch redactedTimeoutDone = new CountDownLatch(1);
 +            java.util.concurrent.atomic.AtomicBoolean redactedTimeoutFlag = new java.util.concurrent.atomic.AtomicBoolean(true);
 +            java.util.concurrent.atomic.AtomicReference<Throwable> deliveredFailure = new java.util.concurrent.atomic.AtomicReference<>();
 +            batch.start(sites(2), source -> () -> {
 +                if (source == 1) {
++                    CallTimeout.markDialogUse();
 +                    Runnable resume = CallTimeout.suspendCurrent();
 +                    resume.run();
 +                    throw new java.net.SocketTimeoutException("read timed out after secret input");
@@ -10758,9 +10759,15 @@ index 10a561108e7a33e7235a43ee6027e07a43feb9af..f9014f3c5c9609334bc988d90ac8496d
 +                }
 +            }, 2000);
 +            assertTrue(redactedTimeoutDone.await(3, TimeUnit.SECONDS));
-+            assertFalse("Redacted SocketTimeoutException after input wait must still report allFinished=false",
++            assertFalse("Redacted SocketTimeoutException after dialog use must still report allFinished=false",
 +                    redactedTimeoutFlag.get());
-+            assertNotNull("Observer failure must still receive redacted exception", deliveredFailure.get());
++            Throwable redacted = deliveredFailure.get();
++            assertNotNull("Observer failure must still receive redacted exception", redacted);
++            assertEquals("Delivered failure must be redacted to plain Exception", Exception.class, redacted.getClass());
++            assertTrue("Delivered failure must carry redacted dialog message",
++                    redacted.getMessage() != null && redacted.getMessage().contains("Source request failed after dialog"));
++            assertFalse("Delivered failure must NOT leak original secret message",
++                    redacted.getMessage().contains("secret input"));
 +
 +            // All sources finish cleanly -> complete(true).
 +            batch.start(sites(2), source -> () -> source, new BoundedSearchBatch.Observer<>() {

@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "4b9a9d9301f3075b67985fb638a5aa5566a37989e4b38bcba1c69a2188d449f1",
+  "cinemaPatchSha256": "b71356f4a0a324abe1bfdcf2e4f740fc2d0be84cf88c116e94ee1a0220044fa0",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d93e4f9239c100166208fc0709dc8308d1c33ed6cabe277a62831cba632e9785",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "5be68fb11ba3b22df1f2804f0da88bc4887a5945b5bea5a6f80836618951a87c"
