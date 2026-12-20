@@ -7,7 +7,9 @@ import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.Config;
+import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.UpdateListener;
+import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.dialog.UpdateDialog;
 import com.github.catvod.utils.Prefers;
 import org.junit.After;
@@ -24,7 +26,10 @@ public final class CinemaMobileUiAndroidTest {
     private final UiDevice device = UiDevice.getInstance(support.instrumentation);
 
     @Before public void setup() throws Exception { support.start(); }
-    @After public void cleanup() throws Exception { support.close(); }
+    @After public void cleanup() throws Exception {
+        support.main(() -> Setting.putThemeColor(Setting.THEME_DEFAULT));
+        support.close();
+    }
 
     @Test public void phoneSettingsCatalogAndCancelledDiscoveryPreserveCurrentSource() throws Exception {
         String pkg = support.instrumentation.getTargetContext().getPackageName();
@@ -81,5 +86,30 @@ public final class CinemaMobileUiAndroidTest {
         device.pressBack();
         support.instrumentation.waitForIdleSync();
         assertEquals(1, cancelled.get());
+    }
+
+    @Test public void phoneThemeChangeAndPreloadSettingsPreserveConfigAndNav() throws Exception {
+        String pkg = support.instrumentation.getTargetContext().getPackageName();
+        support.await(() -> support.activity.findViewById(R.id.setting).isShown(), "Phone navigation is ready");
+        device.findObject(By.res(pkg, "setting")).click();
+        support.await(() -> support.activity.findViewById(R.id.builtinSources) != null
+                && support.activity.findViewById(R.id.builtinSources).isShown(), "Cinema settings rows appear");
+
+        // Open Preload settings and verify MaterialSwitch has visible card styling.
+        support.main(() -> support.activity.change(4));
+        support.await(() -> support.activity.findViewById(R.id.preloadNext) != null
+                && support.activity.findViewById(R.id.preloadNext).isShown(), "Preload settings page opens");
+        device.waitForIdle(1000);
+        device.takeScreenshot(new File(support.activity.getExternalFilesDir(null), "cinema-mobile-preload.png"));
+
+        // Trigger theme change recreate and verify VodConfig & bottom nav stay intact.
+        support.main(() -> {
+            Setting.putThemeColor(Setting.THEME_AMBER_GOLD);
+            RefreshEvent.theme();
+        });
+        support.await(() -> device.hasObject(By.res(pkg, "vod")) && device.hasObject(By.res(pkg, "setting")),
+                "Bottom navigation stays visible after theme recreation");
+        assertEquals("Theme recreate must preserve VodConfig URL", support.configUrl, VodConfig.get().getConfig().getUrl());
+        assertFalse("Theme recreate must not clear VodConfig sites", VodConfig.get().getSites().isEmpty());
     }
 }

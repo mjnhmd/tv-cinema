@@ -7297,7 +7297,7 @@ index 37a35b448ffd8700faf0f086812cf7049bd41e9b..bb05bf30d7bbdba79b38fb3e5a1c94da
      }
  
 diff --git a/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java b/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java
-index a25739b0a9ffa213a2888d228e91ec4b212c9dab..17306997f80616c0edf198358b14b239cb5b56dc 100644
+index a25739b0a9ffa213a2888d228e91ec4b212c9dab..a9a0de873dcf167a0ee63397a0a39dcff4cc00f9 100644
 --- a/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java
 +++ b/app/src/main/java/com/fongmi/android/tv/api/config/WallConfig.java
 @@ -62,6 +62,7 @@ public class WallConfig extends BaseConfig {
@@ -7336,7 +7336,7 @@ index a25739b0a9ffa213a2888d228e91ec4b212c9dab..17306997f80616c0edf198358b14b239
      @Override
      protected boolean isLoaded() {
          return false;
-@@ -109,18 +125,25 @@ public class WallConfig extends BaseConfig {
+@@ -109,18 +125,30 @@ public class WallConfig extends BaseConfig {
      private void setSnapshot(File file) throws Throwable {
          File cache = FileUtil.getWallCache();
          File temp = File.createTempFile("wallpaper-", ".jpg", cache.getParentFile());
@@ -7350,10 +7350,15 @@ index a25739b0a9ffa213a2888d228e91ec4b212c9dab..17306997f80616c0edf198358b14b239
 +    }
 +
 +    private void setSnapshot(File file, File target) throws Throwable {
++        int screenW = ResUtil.getScreenWidth();
++        int screenH = ResUtil.getScreenHeight();
++        boolean portrait = screenH > screenW;
++        int maxW = Math.min(portrait ? 1080 : 1280, screenW);
++        int maxH = Math.min(portrait ? 1920 : 720, screenH);
          var request = Glide.with(App.get()).asBitmap().frame(0).load(file)
 -                .override(ResUtil.getScreenWidth(), ResUtil.getScreenHeight()).skipMemoryCache(true)
 -                .diskCacheStrategy(DiskCacheStrategy.NONE).submit();
-+                .override(Math.min(1280, ResUtil.getScreenWidth()), Math.min(720, ResUtil.getScreenHeight()))
++                .override(maxW, maxH)
 +                .skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE).submit();
          try {
              Bitmap bitmap = request.get();
@@ -7627,7 +7632,7 @@ index 69ddd85063a3024140f781f11b05c1c4a0bcd479..c05135bf22e2fd855cc69c34a09fa696
      }
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/bean/Vod.java b/app/src/main/java/com/fongmi/android/tv/bean/Vod.java
-index 0fda26c388124f21974de58558d3b3b6d11b490e..c2c0ba2788f1fd52d5025824ccfe13d0a82caa1c 100644
+index 0fda26c388124f21974de58558d3b3b6d11b490e..4f8e1930ce2c161f92bb777ce1d207d4e0626945 100644
 --- a/app/src/main/java/com/fongmi/android/tv/bean/Vod.java
 +++ b/app/src/main/java/com/fongmi/android/tv/bean/Vod.java
 @@ -82,6 +82,10 @@ public class Vod implements Parcelable, Diffable<Vod> {
@@ -7664,7 +7669,47 @@ index 0fda26c388124f21974de58558d3b3b6d11b490e..c2c0ba2788f1fd52d5025824ccfe13d0
      public String getBackdrop() {
          return backdrop == null || backdrop.isEmpty() ? getPic() : backdrop.trim();
      }
-@@ -467,6 +480,7 @@ public class Vod implements Parcelable, Diffable<Vod> {
+@@ -334,6 +347,39 @@ public class Vod implements Parcelable, Diffable<Vod> {
+         this.site = site;
+     }
+ 
++    public Vod copy() {
++        Vod copy = new Vod();
++        copy.vodId = this.vodId;
++        copy.vodName = this.vodName;
++        copy.typeName = this.typeName;
++        copy.vodPic = this.vodPic;
++        copy.vodRemarks = this.vodRemarks;
++        copy.vodYear = this.vodYear;
++        copy.vodArea = this.vodArea;
++        copy.vodDirector = this.vodDirector;
++        copy.vodActor = this.vodActor;
++        copy.vodContent = this.vodContent;
++        copy.contentRating = this.contentRating;
++        copy.reviewScore = this.reviewScore;
++        copy.backdrop = this.backdrop;
++        copy.originalName = this.originalName;
++        copy.genreText = this.genreText;
++        copy.vodPlayFrom = this.vodPlayFrom;
++        copy.vodPlayUrl = this.vodPlayUrl;
++        copy.vodPlayId = this.vodPlayId;
++        copy.vodTag = this.vodTag;
++        copy.action = this.action;
++        copy.cate = this.cate;
++        copy.style = this.style;
++        copy.land = this.land;
++        copy.circle = this.circle;
++        copy.ratio = this.ratio;
++        copy.vodFlags = this.vodFlags == null ? null : new ArrayList<>(this.vodFlags);
++        copy.site = this.site;
++        copy.sourceCandidates = this.sourceCandidates == null ? null : new ArrayList<>(this.sourceCandidates);
++        return copy;
++    }
++
+     public List<Vod> getSourceCandidates() {
+         return sourceCandidates == null ? (sourceCandidates = new ArrayList<>()) : sourceCandidates;
+     }
+@@ -467,6 +513,7 @@ public class Vod implements Parcelable, Diffable<Vod> {
          dest.writeString(this.vodActor);
          dest.writeString(this.vodContent);
          dest.writeString(this.contentRating);
@@ -7672,7 +7717,16 @@ index 0fda26c388124f21974de58558d3b3b6d11b490e..c2c0ba2788f1fd52d5025824ccfe13d0
          dest.writeString(this.backdrop);
          dest.writeString(this.originalName);
          dest.writeString(this.genreText);
-@@ -522,4 +536,12 @@ public class Vod implements Parcelable, Diffable<Vod> {
+@@ -492,7 +539,7 @@ public class Vod implements Parcelable, Diffable<Vod> {
+ 
+     @Override
+     public boolean isSameContent(Vod other) {
+-        return getName().equals(other.getName()) && getPic().equals(other.getPic()) && getRemarks().equals(other.getRemarks()) && getPlayId().equals(other.getPlayId()) && Objects.equals(getSite(), other.getSite());
++        return getName().equals(other.getName()) && getPic().equals(other.getPic()) && getRemarks().equals(other.getRemarks()) && getPlayId().equals(other.getPlayId()) && Objects.equals(getSite(), other.getSite()) && getSourceCount() == other.getSourceCount();
+     }
+ 
+     /** Home card diffing must not parse HTML descriptions or format nullable metadata. */
+@@ -522,4 +569,12 @@ public class Vod implements Parcelable, Diffable<Vod> {
                      ? json.getAsString() : null;
          }
      }
@@ -8878,6 +8932,28 @@ index 3fbbf109e44d4ba43ebe2ede0bbca0f4743b9026..abd83d8c70346aa03654771bd108fb5c
          MpvLogCollector.log("MpvPlayer", "通知首帧已渲染");
          invalidateState();
      }
+diff --git a/app/src/main/java/com/fongmi/android/tv/server/Server.java b/app/src/main/java/com/fongmi/android/tv/server/Server.java
+index e3a108b8d835170aec879822106c7dba77571d62..1cfefc2e14c5e5de18a4d65f1bc5092e61bb8ca2 100644
+--- a/app/src/main/java/com/fongmi/android/tv/server/Server.java
++++ b/app/src/main/java/com/fongmi/android/tv/server/Server.java
+@@ -61,10 +61,12 @@ public class Server {
+     }
+ 
+     public void stop() {
+-        Task.execute(() -> {
+-            if (nano != null) nano.stop();
+-            service = null;
+-            nano = null;
+-        });
++        Task.execute(this::stopInternal);
++    }
++
++    private synchronized void stopInternal() {
++        if (nano != null) nano.stop();
++        service = null;
++        nano = null;
+     }
+ }
 diff --git a/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java b/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java
 index f23dc281f4d6ba084053421e57acde18139dcadb..29e6875f3fdf654822b1316c9d15061d71100c0e 100644
 --- a/app/src/main/java/com/fongmi/android/tv/setting/ExperienceSettings.java
@@ -9062,7 +9138,7 @@ index c057458a8aa18592d4f32c3bb58d79c3fa8dc16a..452db8219908be42ce654280aafe997f
      public static FlagSelection selectLibraryEpisode(Vod source, String url, String name, String preferredFlag) {
          if (source == null) return null;
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
-index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d0bef4541 100644
+index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a4bbb77b9 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 @@ -11,6 +11,7 @@ import android.os.Bundle;
@@ -9162,7 +9238,15 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
              onError(ResUtil.getString(R.string.error_play_url));
          } else if (result.needParse() || useParse) {
              updateNavigationKey();
-@@ -610,7 +620,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -543,6 +553,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+     private void syncPlaybackState() {
+         if (!isNativePlaybackCurrent() || mController == null) return;
+         getSeekView().setPlayer(mController);
++        updateKeyIncrement();
+         attachSurface("syncPlaybackState");
+         Player current = player().getPlayer();
+         onPlaybackStateChanged(current.getPlaybackState());
+@@ -610,7 +621,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
  
      private void configurePlayerView() {
          PlayerView playerView = getPlayerView();
@@ -9170,7 +9254,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
          playerView.setRender(getPlaybackRender());
          playerView.setDanmakuOkHttpClient(OkHttp.player());
          playerView.setDanmakuEnabled(DanmakuSetting.isShow());
-@@ -672,7 +681,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -672,7 +682,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      }
  
      private void detach() {
@@ -9178,7 +9262,18 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
          releaseController();
          releaseBinding();
      }
-@@ -726,7 +734,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -716,6 +725,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+                 reclaimRequested = false;
+                 playbackEndHandled = false;
+                 pendingResume = null;
++                if (mController != null) {
++                    getSeekView().setPlayer(mController);
++                    updateKeyIncrement();
++                }
+                 attachSurface("onPrepare");
+                 onVideoSizeChanged(player().getPlayer().getVideoSize());
+                 PlaybackActivity.this.onPrepare();
+@@ -726,7 +739,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          @Override
          public void onTracksChanged() {
              if (isOwner()) {
@@ -9186,7 +9281,22 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
                  PlaybackActivity.this.onTracksChanged();
              }
          }
-@@ -789,7 +796,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -749,7 +761,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+         @Override
+         public void onPlayerRebuild(Player player) {
+             MpvLogCollector.log("PlaybackActivity", "onPlayerRebuild: isOwner=" + isOwner() + ", player=" + player.getClass().getSimpleName());
+-            if (isOwner()) setRender("onPlayerRebuild");
++            if (isOwner()) {
++                if (mController != null) {
++                    getSeekView().setPlayer(mController);
++                    updateKeyIncrement();
++                }
++                setRender("onPlayerRebuild");
++            }
+         }
+ 
+         @Override
+@@ -789,7 +807,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          if (!isNativePlaybackCurrent()) return;
          if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED)) updateKeyIncrement();
          if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
@@ -9194,7 +9304,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
              if (isOwner()) onPlaybackPositionDiscontinuity();
          }
          if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && pendingResume != null && !pendingResume.matches(player().getPlayer())) pendingResume = null;
-@@ -810,9 +816,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -810,9 +827,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      @Override
      public void onIsPlayingChanged(boolean isPlaying) {
          if (!isNativePlaybackCurrent()) return;
@@ -9208,7 +9318,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
          onPlayingChanged(isPlaying);
      }
  
-@@ -820,10 +827,23 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -820,10 +838,23 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      public void onPlaybackStateChanged(int state) {
          if (!isNativePlaybackCurrent()) return;
          state = player().getPlayer().getPlaybackState();
@@ -9232,6 +9342,42 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..a67c6ac0698b428f6c703cddef44f25d
      @Override
      public void onVideoSizeChanged(@NonNull VideoSize size) {
          if (isNativePlaybackCurrent()) onSizeChanged(player().getPlayer().getVideoSize());
+diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java
+index 76e22bf922294a66d86467f95107f42c0592099a..866e5e4e1a5411777589e654dbcc5ad367f90d05 100644
+--- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java
++++ b/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java
+@@ -75,9 +75,12 @@ public final class DanmakuDialog extends BasePlaybackSelectionDialog implements
+         dismiss();
+     }
+ 
++    private boolean resumeAfterChoose;
++
+     private void onChoose(View view) {
++        resumeAfterChoose = player != null && !player.isReleased() && player.isPlaying();
+         FileChooser.from(launcher).show(new String[]{"text/*"});
+-        player.pause();
++        if (player != null && !player.isReleased()) player.pause();
+     }
+ 
+     private void onSetting(View view) {
+@@ -104,8 +107,15 @@ public final class DanmakuDialog extends BasePlaybackSelectionDialog implements
+     }
+ 
+     private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+-        player.setDanmaku(Danmaku.from(FileChooser.getPathFromUri(result.getData().getData())));
++        boolean resume = resumeAfterChoose;
++        resumeAfterChoose = false;
++        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
++            if (resume && player != null && !player.isReleased()) player.play();
++            return;
++        }
++        String path = FileChooser.getPathFromUri(result.getData().getData());
++        if (path != null && player != null && !player.isReleased()) player.setDanmaku(Danmaku.from(path));
++        if (resume && player != null && !player.isReleased()) player.play();
+         dismiss();
+     });
+ }
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
 index 3a86c6aa1fe257e00fa600499661adc85b4f3856..0b3f08d534a1451054ce7458f0d3261054a5157c 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
@@ -9269,11 +9415,50 @@ index 3a86c6aa1fe257e00fa600499661adc85b4f3856..0b3f08d534a1451054ce7458f0d32610
      public static void cache(FragmentActivity activity, Runnable refreshed) {
          work(activity, CacheManager::snapshot, entries -> {
              String[] items = new String[entries.size()];
+diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/SubtitleDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/SubtitleDialog.java
+index 6461eadf8c020344b2a9af9bff8575223e3debe1..e8c7cf846240f3b6c3073078a481a6e16427bea0 100644
+--- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/SubtitleDialog.java
++++ b/app/src/main/java/com/fongmi/android/tv/ui/dialog/SubtitleDialog.java
+@@ -103,7 +103,7 @@ public final class SubtitleDialog {
+     }
+ 
+     private static void tintImages(View view) {
+-        if (view instanceof ImageView imageView && imageView.getDrawable() != null) imageView.getDrawable().setTint(MDColor.WHITE);
++        if (view instanceof ImageView imageView && imageView.getDrawable() != null) imageView.getDrawable().mutate().setTint(MDColor.WHITE);
+         if (!(view instanceof ViewGroup group)) return;
+         for (int i = 0; i < group.getChildCount(); i++) tintImages(group.getChildAt(i));
+     }
+@@ -135,7 +135,10 @@ public final class SubtitleDialog {
+ 
+         @Override
+         protected void initView() {
+-            if (isFull()) tintImages(binding.getRoot());
++            if (isFull()) {
++                binding.getRoot().setBackgroundColor(0xB3121418);
++                tintImages(binding.getRoot());
++            }
+         }
+ 
+         @Override
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/TrackDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/TrackDialog.java
-index 580be454caa2350f32b82756135226f53cf35789..a0f3536e87300f4693122f8e92c8da93898e9ec1 100644
+index 580be454caa2350f32b82756135226f53cf35789..ec705621842c7fa153eb0fa8dc093b814a25c852 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/TrackDialog.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/dialog/TrackDialog.java
-@@ -181,6 +181,9 @@ public final class TrackDialog extends BasePlaybackSelectionDialog implements Tr
+@@ -135,9 +135,12 @@ public final class TrackDialog extends BasePlaybackSelectionDialog implements Tr
+         dismiss();
+     }
+ 
++    private boolean resumeAfterChoose;
++
+     private void onChoose(View view) {
++        resumeAfterChoose = player != null && !player.isReleased() && player.isPlaying();
+         FileChooser.from(launcher).show(new String[]{MimeTypes.APPLICATION_SUBRIP, MimeTypes.TEXT_SSA, MimeTypes.TEXT_VTT, MimeTypes.APPLICATION_TTML, MimeTypes.APPLICATION_PGS, "audio/*", "text/*", "application/octet-stream"});
+-        player.pause();
++        if (player != null && !player.isReleased()) player.pause();
+     }
+ 
+     private void onSubtitle(View view) {
+@@ -181,6 +184,9 @@ public final class TrackDialog extends BasePlaybackSelectionDialog implements Tr
      private List<Track> getTrack() {
          List<Track> items = new ArrayList<>();
          addTrack(items);
@@ -9282,6 +9467,24 @@ index 580be454caa2350f32b82756135226f53cf35789..a0f3536e87300f4693122f8e92c8da93
 +        }
          return items;
      }
+ 
+@@ -223,8 +229,15 @@ public final class TrackDialog extends BasePlaybackSelectionDialog implements Tr
+     }
+ 
+     private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+-        player.setSub(Sub.from(FileChooser.getPathFromUri(result.getData().getData())));
++        boolean resume = resumeAfterChoose;
++        resumeAfterChoose = false;
++        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
++            if (resume && player != null && !player.isReleased()) player.play();
++            return;
++        }
++        String path = FileChooser.getPathFromUri(result.getData().getData());
++        if (path != null && player != null && !player.isReleased()) player.setSub(Sub.from(path));
++        else if (resume && player != null && !player.isReleased()) player.play();
+         dismiss();
+     });
  
 diff --git a/app/src/main/java/com/fongmi/android/tv/update/UpdateApkValidator.java b/app/src/main/java/com/fongmi/android/tv/update/UpdateApkValidator.java
 index 5467f9816c4949ded06e273225b105f313800bb1..6240e7e83b376e78834fe2df5c7399d1183b3500 100644
@@ -10045,7 +10248,7 @@ index 6687d9674247226640afe5cf5f94e91d5a461b13..03a2e0b45b4d70d94e3440f605f5fd9c
      <string name="update_download_wrong_package">This update belongs to a different app.</string>
      <string name="update_download_wrong_version">The downloaded update does not match the requested version.</string>
 diff --git a/app/src/mobile/AndroidManifest.xml b/app/src/mobile/AndroidManifest.xml
-index 5398776547db79574eed4406f2c0d3710f9101cc..f9e3b551e9f2a435d736efb237d025e286d5e2f9 100644
+index 5398776547db79574eed4406f2c0d3710f9101cc..9e273e38a95ba59d6122d1794da4063185bb742b 100644
 --- a/app/src/mobile/AndroidManifest.xml
 +++ b/app/src/mobile/AndroidManifest.xml
 @@ -1,5 +1,6 @@
@@ -10068,7 +10271,8 @@ index 5398776547db79574eed4406f2c0d3710f9101cc..f9e3b551e9f2a435d736efb237d025e2
  
          <activity
              android:name=".ui.activity.HomeActivity"
-             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
++            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|uiMode"
              android:exported="true"
              android:launchMode="singleTop"
 -            android:theme="@style/Theme.Splash"
@@ -10076,8 +10280,80 @@ index 5398776547db79574eed4406f2c0d3710f9101cc..f9e3b551e9f2a435d736efb237d025e2
              android:windowSoftInputMode="adjustPan">
  
              <meta-data
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FileActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FileActivity.java
+index 23bc45faf84e97a12038d3e499310e704f8e37d7..cc059fa670b51f7ce87deadc049e2016c893d945 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FileActivity.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FileActivity.java
+@@ -57,6 +57,7 @@ public class FileActivity extends BaseActivity implements FileAdapter.OnClickLis
+     }
+ 
+     private void update(File dir) {
++        if (dir == null) return;
+         mBinding.recycler.scrollToPosition(0);
+         mAdapter.addAll(Path.list(this.dir = dir));
+         mBinding.title.setText(dir.getAbsolutePath());
+@@ -81,7 +82,7 @@ public class FileActivity extends BaseActivity implements FileAdapter.OnClickLis
+ 
+     @Override
+     protected void onBackInvoked() {
+-        if (isRoot()) {
++        if (dir == null || isRoot() || dir.getParentFile() == null) {
+             super.onBackInvoked();
+         } else {
+             update(dir.getParentFile());
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FolderActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FolderActivity.java
+index f2b13c212b67fc1f3e77b1bd79da62e277d9828d..8df0ac7d00df59d52676076477f0246d7020e7e0 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FolderActivity.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/FolderActivity.java
+@@ -58,9 +58,16 @@ public class FolderActivity extends BaseActivity {
+             if (value != null) Notify.show(value.getMsg());
+         });
+         setSupportActionBar(mBinding.toolbar);
+-        Class type = getResult().getTypes().get(0);
++        Result result = getResult();
++        if (result == null || result.getTypes().isEmpty()) {
++            finish();
++            return;
++        }
++        Class type = result.getTypes().get(0);
+         setTitle(type.getTypeName());
+-        getSupportFragmentManager().beginTransaction().replace(R.id.container, FolderFragment.newInstance(getKey(), type, 8), "0").commit();
++        if (savedInstanceState == null) {
++            getSupportFragmentManager().beginTransaction().replace(R.id.container, FolderFragment.newInstance(getKey(), type, 8), "0").commit();
++        }
+     }
+ 
+     @Nullable
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HistoryActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HistoryActivity.java
+index 3593c13c8f86d48d2d0b06514062e762c0ceec8b..d1c513f817afa250dc64f86343da22dfaba3fd6a 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HistoryActivity.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HistoryActivity.java
+@@ -72,7 +72,10 @@ public class HistoryActivity extends BaseActivity implements HistoryAdapter.OnCl
+ 
+     private void onDelete() {
+         if (mAdapter.isDelete()) {
+-            new MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_delete_record).setMessage(R.string.dialog_delete_history).setNegativeButton(R.string.dialog_negative, null).setPositiveButton(R.string.dialog_positive, (dialog, which) -> mAdapter.clear()).show();
++            new MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_delete_record).setMessage(R.string.dialog_delete_history).setNegativeButton(R.string.dialog_negative, null).setPositiveButton(R.string.dialog_positive, (dialog, which) -> {
++                mAdapter.clear();
++                mBinding.progressLayout.showEmpty();
++            }).show();
+         } else if (mAdapter.getItemCount() > 0) {
+             mAdapter.setDelete(true);
+         }
+@@ -91,7 +94,10 @@ public class HistoryActivity extends BaseActivity implements HistoryAdapter.OnCl
+     @Override
+     public void onItemDelete(History item) {
+         mAdapter.remove(item.delete(), () -> {
+-            if (mAdapter.getItemCount() == 0) mAdapter.setDelete(false);
++            if (mAdapter.getItemCount() == 0) {
++                mAdapter.setDelete(false);
++                mBinding.progressLayout.showEmpty();
++            }
+         });
+     }
+ 
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
-index c1ffd3c6c56cc2bcdd99da6f9b5f58abb6b876b6..9bee62351de659eeb0beaa56af21a68a9e042798 100644
+index c1ffd3c6c56cc2bcdd99da6f9b5f58abb6b876b6..83b2459e7b4632687522eb89a12904806ff3ee85 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 @@ -20,6 +20,7 @@ import androidx.viewbinding.ViewBinding;
@@ -10096,7 +10372,15 @@ index c1ffd3c6c56cc2bcdd99da6f9b5f58abb6b876b6..9bee62351de659eeb0beaa56af21a68a
  import com.fongmi.android.tv.utils.FileChooser;
  import com.fongmi.android.tv.utils.Notify;
  import com.fongmi.android.tv.utils.PermissionUtil;
-@@ -74,6 +76,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+@@ -59,6 +61,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+ 
+     private FragmentStateManager mManager;
+     private ActivityHomeBinding mBinding;
++    private boolean mRecreating;
+     private int orientation;
+ 
+     @Override
+@@ -74,6 +77,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
  
      @Override
      protected void onCreate(Bundle savedInstanceState) {
@@ -10104,7 +10388,28 @@ index c1ffd3c6c56cc2bcdd99da6f9b5f58abb6b876b6..9bee62351de659eeb0beaa56af21a68a
          SplashScreen.installSplashScreen(this);
          super.onCreate(savedInstanceState);
      }
-@@ -129,6 +132,8 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+@@ -88,7 +92,8 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+         PermissionUtil.requestNotify(this);
+         initFragment(savedInstanceState);
+         Updater.create().start(this);
+-        initConfig();
++        if (savedInstanceState == null || VodConfig.get().getSites().isEmpty()) initConfig();
++        else setNavigation();
+     }
+ 
+     @Override
+@@ -109,7 +114,9 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+ 
+     private void checkType(Intent intent) {
+         if ("text/plain".equals(intent.getType()) || UrlUtil.path(intent.getData()).endsWith(".m3u")) {
+-            loadLive("file:/" + FileChooser.getPathFromUri(intent.getData()));
++            String path = FileChooser.getPathFromUri(intent.getData());
++            if (!TextUtils.isEmpty(path)) loadLive("file:/" + path);
++            else VideoActivity.push(this, intent.getData().toString());
+         } else {
+             VideoActivity.push(this, intent.getData().toString());
+         }
+@@ -129,6 +136,8 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
      }
  
      private void initConfig() {
@@ -10113,7 +10418,7 @@ index c1ffd3c6c56cc2bcdd99da6f9b5f58abb6b876b6..9bee62351de659eeb0beaa56af21a68a
          VodConfig.get().init().load(getCallback());
          LiveConfig.get().init().load();
          WallConfig.get().init();
-@@ -171,7 +176,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+@@ -171,7 +180,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
      }
  
      private boolean addShortcut(View view) {
@@ -10122,11 +10427,83 @@ index c1ffd3c6c56cc2bcdd99da6f9b5f58abb6b876b6..9bee62351de659eeb0beaa56af21a68a
          PendingIntent pendingIntent = PendingIntent.getBroadcast(this, 0, new Intent(this, ShortcutReceiver.class).setAction(ShortcutReceiver.ACTION), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
          ShortcutManagerCompat.requestPinShortcut(this, info, pendingIntent.getIntentSender());
          return true;
+@@ -199,7 +208,10 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+ 
+     @Subscribe(threadMode = ThreadMode.MAIN)
+     public void onRefreshEvent(RefreshEvent event) {
+-        if (event.getType() == RefreshEvent.Type.THEME) recreate();
++        if (event.getType() == RefreshEvent.Type.THEME) {
++            mRecreating = true;
++            recreate();
++        }
+     }
+ 
+     @Subscribe(threadMode = ThreadMode.MAIN)
+@@ -247,12 +259,14 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
+ 
+     @Override
+     protected void onDestroy() {
+-        LiveConfig.get().clear();
+-        VodConfig.get().clear();
+-        AppDatabase.backup();
+-        OkHttp.get().clear();
+-        Source.get().exit();
+-        Server.get().stop();
++        if (!isChangingConfigurations() && !mRecreating) {
++            LiveConfig.get().clear();
++            VodConfig.get().clear();
++            AppDatabase.backup();
++            OkHttp.get().clear();
++            Source.get().exit();
++            Server.get().stop();
++        }
+         super.onDestroy();
+     }
+ }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/KeepActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/KeepActivity.java
+index 82afccce988fa42fbb483633a56f5ffdde926cbd..09d487dff78e28903759eb95e9a35b84cb94f914 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/KeepActivity.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/KeepActivity.java
+@@ -73,7 +73,10 @@ public class KeepActivity extends BaseActivity implements KeepAdapter.OnClickLis
+ 
+     private void onDelete() {
+         if (mAdapter.isDelete()) {
+-            new MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_delete_record).setMessage(R.string.dialog_delete_keep).setNegativeButton(R.string.dialog_negative, null).setPositiveButton(R.string.dialog_positive, (dialog, which) -> mAdapter.clear()).show();
++            new MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_delete_record).setMessage(R.string.dialog_delete_keep).setNegativeButton(R.string.dialog_negative, null).setPositiveButton(R.string.dialog_positive, (dialog, which) -> {
++                mAdapter.clear();
++                mBinding.progressLayout.showEmpty();
++            }).show();
+         } else if (mAdapter.getItemCount() > 0) {
+             mAdapter.setDelete(true);
+         }
+@@ -113,7 +116,10 @@ public class KeepActivity extends BaseActivity implements KeepAdapter.OnClickLis
+     @Override
+     public void onItemDelete(Keep item) {
+         mAdapter.remove(item.delete(), () -> {
+-            if (mAdapter.getItemCount() == 0) mAdapter.setDelete(false);
++            if (mAdapter.getItemCount() == 0) {
++                mAdapter.setDelete(false);
++                mBinding.progressLayout.showEmpty();
++            }
+         });
+     }
+ 
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java
-index 7a530b81d26d8cb1511c12c8af592b23341b0f18..18fb4233b244bcebe038b457dc1baf9c1c93b3ce 100644
+index 7a530b81d26d8cb1511c12c8af592b23341b0f18..53f32656545fe381e3e2b013c40f9b22d0a236d9 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java
-@@ -26,7 +26,6 @@ import com.bumptech.glide.request.transition.Transition;
+@@ -12,6 +12,10 @@ import android.view.ViewGroup;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
++import androidx.core.graphics.Insets;
++import androidx.core.view.ViewCompat;
++import androidx.core.view.WindowInsetsCompat;
++import androidx.fragment.app.DialogFragment;
+ import androidx.lifecycle.Observer;
+ import androidx.lifecycle.ViewModelProvider;
+ import androidx.media3.common.C;
+@@ -26,7 +30,6 @@ import com.bumptech.glide.request.transition.Transition;
  import com.fongmi.android.tv.App;
  import com.fongmi.android.tv.Constant;
  import com.fongmi.android.tv.R;
@@ -10134,7 +10511,41 @@ index 7a530b81d26d8cb1511c12c8af592b23341b0f18..18fb4233b244bcebe038b457dc1baf9c
  import com.fongmi.android.tv.api.config.LiveConfig;
  import com.fongmi.android.tv.bean.CastVideo;
  import com.fongmi.android.tv.bean.Channel;
-@@ -206,8 +205,6 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+@@ -71,6 +74,7 @@ import com.fongmi.android.tv.playback.live.LivePlaybackMedia;
+ import com.fongmi.android.tv.playback.PlaybackAction;
+ import com.fongmi.android.tv.playback.PlaybackOrientation;
+ import com.fongmi.android.tv.playback.PlaybackReset;
++import com.fongmi.android.tv.playback.TemporaryPlaybackSpeed;
+ import com.fongmi.android.tv.utils.Biometric;
+ import com.fongmi.android.tv.utils.ImgUtil;
+ import com.fongmi.android.tv.utils.Notify;
+@@ -98,7 +102,9 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+     private Observer<Epg> mObserveEpg;
+     private LiveViewModel mViewModel;
+     private CustomKeyDown mKeyDown;
+-    private String mPlaybackKey;
++    private final TemporaryPlaybackSpeed temporarySpeed = new TemporaryPlaybackSpeed();
++    private WindowInsetsCompat mInsets;
++    private String mPlaybackKey = "";
+     private List<Group> mHides;
+     private Channel mChannel;
+     private Group mGroup;
+@@ -177,9 +183,12 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+     @Override
+     protected void initView(Bundle savedInstanceState) {
+         super.initView(savedInstanceState);
++        ViewCompat.setOnApplyWindowInsetsListener(mBinding.getRoot(), (v, insets) -> {
++            mInsets = insets;
++            applyInsets();
++            return insets;
++        });
+         mKeyDown = CustomKeyDown.create(this, mBinding.player);
+-        setPadding(mBinding.control.getRoot());
+-        setPadding(mBinding.recycler, true);
+         mObserveUrl = this::onUrlObserved;
+         mObserveEpg = this::setEpg;
+         mHides = new ArrayList<>();
+@@ -206,8 +215,6 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
          mBinding.control.action.text.setOnClickListener(this::onTrack);
          mBinding.control.action.audio.setOnClickListener(this::onTrack);
          mBinding.control.action.video.setOnClickListener(this::onTrack);
@@ -10143,7 +10554,192 @@ index 7a530b81d26d8cb1511c12c8af592b23341b0f18..18fb4233b244bcebe038b457dc1baf9c
          mBinding.control.action.home.setOnClickListener(view -> onHome());
          mBinding.control.action.line.setOnClickListener(view -> onLine());
          mBinding.control.action.scale.setOnClickListener(view -> onScale());
-@@ -1160,7 +1157,6 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+@@ -305,29 +312,43 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+         if (!isRestoringPlayback() || !mLive.restorePlayback()) setPosition(LiveConfig.get().findKeepPosition(items));
+     }
+ 
++    private void applyInsets() {
++        if (mInsets == null) return;
++        Insets cutout = mInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
++        Insets navBars = mInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
++        Insets gestures = mInsets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
++        int baseBottom = ResUtil.dp2px(8);
++        int bottomInset = Math.max(cutout.bottom, Math.max(gestures.bottom, navBars.bottom));
++        mBinding.control.getRoot().setPadding(cutout.left, cutout.top, cutout.right, 0);
++        mBinding.control.bottom.setPadding(0, baseBottom, 0, baseBottom + bottomInset);
++        mBinding.recycler.setPadding(cutout.left, cutout.top, 0, bottomInset);
++    }
++
+     private void setWidth(Live live) {
++        if (live == null) return;
+         int padding = ResUtil.dp2px(48);
+         if (live.getWidth() == 0) for (Group item : live.getGroups()) live.setWidth(Math.max(live.getWidth(), ResUtil.getTextWidth(item.getName(), 14)));
+-        int width = live.getWidth() == 0 ? 0 : Math.min(live.getWidth() + padding, ResUtil.getScreenWidth() / 4);
++        int width = live.getWidth() == 0 ? 0 : Math.min(live.getWidth() + padding, ResUtil.getScreenWidth(this) / 4);
+         setWidth(mBinding.group, width);
+     }
+ 
+     @Override
+     public void setWidth(Group group) {
++        if (group == null) return;
+         int logo = ResUtil.dp2px(56);
+         int padding = ResUtil.dp2px(60);
+         if (group.isKeep()) group.setWidth(0);
+         if (group.getWidth() == 0) for (Channel item : group.getChannel()) group.setWidth(Math.max(group.getWidth(), (item.getLogo().isEmpty() ? 0 : logo) + ResUtil.getTextWidth(item.getNumber() + item.getName(), 14)));
+-        int width = group.getWidth() == 0 ? 0 : Math.min(group.getWidth() + padding, ResUtil.getScreenWidth() / 2);
++        int width = group.getWidth() == 0 ? 0 : Math.min(group.getWidth() + padding, ResUtil.getScreenWidth(this) / 2);
+         setWidth(mBinding.channel, width);
+     }
+ 
+     private void setWidth(Epg epg) {
++        if (epg == null || epg.getList().isEmpty()) return;
+         int padding = ResUtil.dp2px(48);
+-        if (epg.getList().isEmpty()) return;
+         int minWidth = ResUtil.getTextWidth(epg.getList().get(0).getTime(), 12);
+         if (epg.getWidth() == 0) for (EpgData item : epg.getList()) epg.setWidth(Math.max(epg.getWidth(), ResUtil.getTextWidth(item.getTitle(), 14)));
+-        int maxWidth = ResUtil.getScreenWidth() / 2;
++        int maxWidth = ResUtil.getScreenWidth(this) / 2;
+         int minContentWidth = Math.min(minWidth + padding, maxWidth);
+         int width = epg.getWidth() == 0 ? 0 : Math.clamp(epg.getWidth() + padding, minContentWidth, maxWidth);
+         setWidth(mBinding.epgData, width);
+@@ -539,6 +560,7 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+         if (service() == null || isInPictureInPictureMode()) return;
+         mBinding.control.info.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
+         mBinding.control.cast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
++        mBinding.control.seek.setVisibility(isTimeshiftPlayback() || player().canSeek() ? View.VISIBLE : View.GONE);
+         mBinding.control.right.rotate.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+         mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+@@ -554,6 +576,16 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+         App.removeCallbacks(mR1);
+     }
+ 
++    private void hideSheet() {
++        getSupportFragmentManager().getFragments().stream().filter(fragment -> fragment instanceof DialogFragment).map(fragment -> (DialogFragment) fragment).forEach(DialogFragment::dismissAllowingStateLoss);
++    }
++
++    @Override
++    protected void onTimeshiftChanged() {
++        super.onTimeshiftChanged();
++        if (service() != null) mBinding.control.seek.setVisibility(isTimeshiftPlayback() || player().canSeek() ? View.VISIBLE : View.GONE);
++    }
++
+     private void showInfo() {
+         mBinding.widget.infoPip.setVisibility(isInPictureInPictureMode() ? View.VISIBLE : View.GONE);
+         mBinding.widget.info.setVisibility(isInPictureInPictureMode() ? View.GONE : View.VISIBLE);
+@@ -574,9 +606,16 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+     }
+ 
+     private void setR1Callback() {
++        if (isScrubbing()) return;
+         App.post(mR1, Constant.INTERVAL_HIDE);
+     }
+ 
++    @Override
++    protected void onScrubbingChanged(boolean scrubbing) {
++        if (scrubbing) App.removeCallbacks(mR1);
++        else if (isVisible(mBinding.control.getRoot())) setR1Callback();
++    }
++
+     private void setR3Callback() {
+         App.post(mR3, Constant.INTERVAL_HIDE);
+     }
+@@ -1009,13 +1048,7 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+ 
+     public void setRotate(boolean rotate) {
+         this.rotate = rotate;
+-        if (rotate) {
+-            noPadding(mBinding.recycler);
+-            noPadding(mBinding.control.getRoot());
+-        } else {
+-            setPadding(mBinding.recycler, true);
+-            setPadding(mBinding.control.getRoot());
+-        }
++        applyInsets();
+     }
+ 
+     private void scrollToPosition(RecyclerView view, int position) {
+@@ -1040,8 +1073,8 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+ 
+     @Override
+     public void onSpeedUp() {
+-        if (player().isLive()) return;
+-        if (!player().isPlaying()) return;
++        if (service() == null || !isNativePlaybackCurrent() || !isPlaybackReady() || player().isLive() || !player().isPlaying()) return;
++        if (!temporarySpeed.begin(player().getSpeed())) return;
+         mBinding.widget.speed.setVisibility(View.VISIBLE);
+         mBinding.widget.speed.startAnimation(ResUtil.getAnim(R.anim.forward));
+         PlaybackAction.setSpeed(player(), mBinding.control.action.speed, PlayerSetting.getSpeed());
+@@ -1049,8 +1082,10 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+ 
+     @Override
+     public void onSpeedEnd() {
++        Float previousSpeed = temporarySpeed.end();
+         mBinding.widget.speed.clearAnimation();
+-        PlaybackAction.setSpeed(player(), mBinding.control.action.speed, 1.0f);
++        mBinding.widget.speed.setVisibility(View.GONE);
++        if (service() != null && isNativePlaybackCurrent() && isPlaybackReady() && previousSpeed != null) PlaybackAction.setSpeed(player(), mBinding.control.action.speed, previousSpeed);
+     }
+ 
+     @Override
+@@ -1085,7 +1120,7 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+ 
+     @Override
+     public void onSeeking(long time) {
+-        if (!player().canSeek()) return;
++        if (service() == null || !isNativePlaybackCurrent() || !player().canSeek()) return;
+         mBinding.widget.action.setImageResource(time > 0 ? R.drawable.ic_widget_forward : R.drawable.ic_widget_rewind);
+         mBinding.widget.time.setText(player().getPositionTime(time));
+         mBinding.widget.seek.setVisibility(View.VISIBLE);
+@@ -1094,17 +1129,27 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+ 
+     @Override
+     public void onSeekEnd(long time) {
+-        if (!player().canSeek()) return;
++        if (service() == null || !isNativePlaybackCurrent() || !player().canSeek()) return;
+         seekTo(time);
+     }
+ 
+     @Override
+     public void onSingleTap() {
++        if (isLock()) {
++            if (isVisible(mBinding.control.getRoot())) hideControl();
++            else showControl();
++            return;
++        }
+         onToggle();
+     }
+ 
+     @Override
+     public void onDoubleTap() {
++        if (isLock()) {
++            if (isVisible(mBinding.control.getRoot())) hideControl();
++            else showControl();
++            return;
++        }
+         if (isVisible(mBinding.recycler)) hideUI();
+         if (isVisible(mBinding.control.getRoot())) hideControl();
+         else showControl();
+@@ -1139,6 +1184,7 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+             hideControl();
+             hideInfo();
+             hideUI();
++            hideSheet();
+         } else {
+             hideInfo();
+             if (isStop()) finish();
+@@ -1149,6 +1195,10 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
+     public void onConfigurationChanged(@NonNull Configuration newConfig) {
+         super.onConfigurationChanged(newConfig);
+         Util.hideSystemUI(this);
++        ViewCompat.requestApplyInsets(mBinding.getRoot());
++        if (mViewModel != null && mViewModel.live().getValue() != null) setWidth(mViewModel.live().getValue());
++        if (mGroup != null) setWidth(mGroup);
++        if (mChannel != null && mViewModel != null) setWidth(mChannel.getData(mViewModel.getZoneId()));
+     }
+ 
+     @Override
+@@ -1160,13 +1210,13 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
      @Override
      protected void onStart() {
          super.onStart();
@@ -10151,11 +10747,60 @@ index 7a530b81d26d8cb1511c12c8af592b23341b0f18..18fb4233b244bcebe038b457dc1baf9c
          setAudioOnly(false);
          setStop(false);
      }
+ 
+     @Override
+     protected void onStop() {
++        if (mKeyDown != null) mKeyDown.cancelGesture();
+         super.onStop();
+         if (!isAudioOnly()) setStop(true);
+     }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/ScanActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/ScanActivity.java
+index abd6ce36d0abbc9f598068e09cac5a99a036ec52..562ce6280749e587da5effe6e65864a46befc150 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/ScanActivity.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/ScanActivity.java
+@@ -33,6 +33,11 @@ public class ScanActivity extends BaseActivity implements BarcodeCallback {
+         return mBinding = ActivityScanBinding.inflate(getLayoutInflater());
+     }
+ 
++    @Override
++    protected boolean customWall() {
++        return false;
++    }
++
+     @Override
+     protected void onCreate(Bundle savedInstanceState) {
+         super.onCreate(savedInstanceState);
+@@ -48,8 +53,12 @@ public class ScanActivity extends BaseActivity implements BarcodeCallback {
+ 
+     @Override
+     public void barcodeResult(BarcodeResult result) {
+-        if (!result.getText().startsWith("http")) return;
+-        setResult(RESULT_OK, new Intent().putExtra("address", result.getText()));
++        String text = result == null ? null : result.getText();
++        if (text == null || !text.startsWith("http")) {
++            mBinding.scanner.decodeSingle(this);
++            return;
++        }
++        setResult(RESULT_OK, new Intent().putExtra("address", text));
+         finish();
+     }
+ 
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
-index bbf9551262cff634cd518e0872a8dd18b31ddf7b..1516b40b2a4eb7b12d16180dff4f5a0b69eab9dd 100644
+index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b2508515ac39b8e 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
-@@ -42,7 +42,6 @@ import com.fongmi.android.tv.App;
+@@ -21,8 +21,10 @@ import android.widget.TextView;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
++import androidx.core.graphics.Insets;
+ import androidx.core.view.ViewCompat;
+ import androidx.core.view.WindowInsetsCompat;
++import androidx.fragment.app.DialogFragment;
+ import androidx.fragment.app.FragmentActivity;
+ import androidx.lifecycle.Observer;
+ import androidx.lifecycle.ViewModelProvider;
+@@ -42,7 +44,6 @@ import com.fongmi.android.tv.App;
  import com.fongmi.android.tv.player.PlayerManager;
  import com.fongmi.android.tv.Constant;
  import com.fongmi.android.tv.R;
@@ -10163,7 +10808,27 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..1516b40b2a4eb7b12d16180dff4f5a0b
  import com.fongmi.android.tv.api.DanmakuApi;
  import com.fongmi.android.tv.api.SiteApi;
  import com.fongmi.android.tv.api.config.VodConfig;
-@@ -411,8 +410,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -133,8 +134,11 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     private ValueAnimator mAnimator;
+     private CustomKeyDown mKeyDown;
+     private final com.fongmi.android.tv.playback.TemporaryPlaybackSpeed temporarySpeed = new com.fongmi.android.tv.playback.TemporaryPlaybackSpeed();
++    private WindowInsetsCompat mInsets;
+     private History mHistory;
+     private boolean fullscreen;
++    private boolean sensorFullscreen;
++    private boolean manualRotate;
+     private boolean useParse;
+     private boolean rotate;
+     private Runnable mR1;
+@@ -403,6 +407,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         mBinding.control.play.setOnClickListener(view -> checkPlay());
+         mBinding.control.next.setOnClickListener(view -> checkNext());
+         mBinding.control.prev.setOnClickListener(view -> checkPrev());
++        mBinding.control.fullscreen.setOnClickListener(view -> toggleFullscreen());
+         mBinding.control.setting.setOnClickListener(view -> onSetting());
+         mBinding.control.title.setOnLongClickListener(view -> onChange());
+         mBinding.control.right.lock.setOnClickListener(view -> onLock());
+@@ -411,8 +416,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          mBinding.control.action.text.setOnClickListener(this::onTrack);
          mBinding.control.action.audio.setOnClickListener(this::onTrack);
          mBinding.control.action.video.setOnClickListener(this::onTrack);
@@ -10172,7 +10837,56 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..1516b40b2a4eb7b12d16180dff4f5a0b
          mBinding.control.action.scale.setOnClickListener(view -> onScale());
          mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
          mBinding.control.action.reset.setOnClickListener(view -> onReset());
-@@ -799,6 +796,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -427,6 +430,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         mBinding.control.action.edition.setOnClickListener(view -> onEdition());
+         mBinding.control.action.chapter.setOnClickListener(view -> onChapter());
+         mBinding.control.action.episodes.setOnClickListener(view -> onEpisodes());
++        mBinding.control.action.change.setOnClickListener(view -> onChange());
+         mBinding.control.action.text.setOnLongClickListener(view -> onTextLong());
+         mBinding.control.action.ending.setOnLongClickListener(view -> onEndingReset());
+         mBinding.control.action.opening.setOnLongClickListener(view -> onOpeningReset());
+@@ -436,13 +440,36 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private WindowInsetsCompat setStatusBar(WindowInsetsCompat insets) {
+-        int top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+-        ViewGroup.LayoutParams lp = mBinding.statusBar.getLayoutParams();
+-        lp.height = top;
+-        mBinding.statusBar.setLayoutParams(lp);
++        mInsets = insets;
++        applyInsets();
+         return insets;
+     }
+ 
++    private void applyInsets() {
++        if (mInsets == null) return;
++        Insets statusBars = mInsets.getInsets(WindowInsetsCompat.Type.statusBars());
++        Insets navBars = mInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
++        Insets cutout = mInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
++        Insets gestures = mInsets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
++        ViewGroup.LayoutParams lp = mBinding.statusBar.getLayoutParams();
++        int statusHeight = isFullscreen() ? 0 : Math.max(statusBars.top, cutout.top);
++        if (lp.height != statusHeight) {
++            lp.height = statusHeight;
++            mBinding.statusBar.setLayoutParams(lp);
++        }
++        mBinding.scroll.setClipToPadding(false);
++        mBinding.scroll.setPadding(cutout.left, 0, cutout.right, Math.max(navBars.bottom, cutout.bottom));
++        int baseBottom = ResUtil.dp2px(8);
++        if (isFullscreen()) {
++            int bottomInset = Math.max(cutout.bottom, Math.max(gestures.bottom, navBars.bottom));
++            mBinding.control.getRoot().setPadding(cutout.left, cutout.top, cutout.right, 0);
++            mBinding.control.bottom.setPadding(0, baseBottom, 0, baseBottom + bottomInset);
++        } else {
++            mBinding.control.getRoot().setPadding(cutout.left, 0, cutout.right, 0);
++            mBinding.control.bottom.setPadding(0, baseBottom, 0, baseBottom);
++        }
++    }
++
+     private void setRecyclerView() {
+         mBinding.flag.setHasFixedSize(true);
+         mBinding.flag.setItemAnimator(null);
+@@ -799,6 +826,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
      }
  
@@ -10186,7 +10900,246 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..1516b40b2a4eb7b12d16180dff4f5a0b
      @Override
      public void showEpisodeReady(Episode item) {
          Notify.show(getString(R.string.play_ready, item.getName()));
-@@ -1768,7 +1772,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -824,7 +858,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private void checkLand() {
+-        if (isPort() && ResUtil.isLand(this)) enterFullscreen();
++        if (isPort() && ResUtil.isLand(this)) enterFullscreen(true);
+     }
+ 
+     private void showEmpty() {
+@@ -1000,6 +1034,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private void onLock() {
++        App.removeCallbacks(mR3);
+         setLock(!isLock());
+         setRequestedOrientation(getLockOrient());
+         mKeyDown.setLock(isLock());
+@@ -1008,6 +1043,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private void onRotate() {
++        App.removeCallbacks(mR3);
++        manualRotate = true;
+         setR1Callback();
+         setRotate(!isRotate());
+         setRequestedOrientation(PlaybackOrientation.getRotateOrientation(this));
+@@ -1123,6 +1160,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     private void onEpisodes() {
+         EpisodeListDialog.create().episodes(mEpisodeAdapter.getItems()).show(this);
++        hideControl();
+     }
+ 
+     private void onChoose() {
+@@ -1152,21 +1190,42 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         return enter;
+     }
+ 
++    private void toggleFullscreen() {
++        if (isFullscreen()) exitFullscreen(false);
++        else enterFullscreen(false);
++    }
++
+     private void enterFullscreen() {
++        enterFullscreen(false);
++    }
++
++    private void enterFullscreen(boolean fromSensor) {
+         if (isFullscreen()) return;
++        App.removeCallbacks(mR3);
++        sensorFullscreen = fromSensor;
++        manualRotate = false;
+         setFullscreen(true);
+         if (isLand() && !player().isPortrait()) setTransition();
+         setVideoView(true);
+-        setRequestedOrientation(PlaybackOrientation.getEnterFullscreenOrientation(player().isPortrait()));
++        if (!fromSensor) setRequestedOrientation(PlaybackOrientation.getEnterFullscreenOrientation(player().isPortrait()));
+         mBinding.control.title.setVisibility(View.VISIBLE);
+         setRotate(player().isPortrait());
+         mKeyDown.resetScale();
+-        App.post(mR3, 2000);
++        applyInsets();
++        ViewCompat.requestApplyInsets(mBinding.getRoot());
+         hideControl();
+     }
+ 
+     private void exitFullscreen() {
++        exitFullscreen(false);
++    }
++
++    private void exitFullscreen(boolean fromSensor) {
+         if (!isFullscreen()) return;
++        App.removeCallbacks(mR3);
++        boolean wasSensor = sensorFullscreen;
++        sensorFullscreen = false;
++        manualRotate = false;
+         setFullscreen(false);
+         if (isLand() && !player().isPortrait()) setTransition();
+         setRequestedOrientation(PlaybackOrientation.getExitFullscreenOrientation(isPort()));
+@@ -1174,8 +1233,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         mBinding.control.title.setVisibility(View.INVISIBLE);
+         setVideoView(false);
+         mKeyDown.resetScale();
+-        App.post(mR3, 2000);
++        if (fromSensor || !wasSensor) App.post(mR3, 1500);
+         setRotate(false);
++        applyInsets();
++        ViewCompat.requestApplyInsets(mBinding.getRoot());
+         hideControl();
+     }
+ 
+@@ -1224,15 +1285,17 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     private void showControl() {
+         if (service() == null || isInPictureInPictureMode()) return;
+         mBinding.control.danmaku.setVisibility(isLock() || !player().haveDanmaku() ? View.GONE : View.VISIBLE);
+-        mBinding.control.setting.setVisibility(mHistory == null || isFullscreen() ? View.GONE : View.VISIBLE);
++        mBinding.control.setting.setVisibility(mHistory == null || isLock() ? View.GONE : View.VISIBLE);
+         mBinding.control.right.rotate.setVisibility(isFullscreen() && !isLock() ? View.VISIBLE : View.GONE);
+-        mBinding.control.keep.setVisibility(mHistory == null || isFullscreen() ? View.GONE : View.VISIBLE);
++        mBinding.control.keep.setVisibility(mHistory == null || isLock() ? View.GONE : View.VISIBLE);
+         mBinding.control.action.getRoot().setVisibility(isFullscreen() ? View.VISIBLE : View.GONE);
++        mBinding.control.action.change.setVisibility(isSiteChangeable() ? View.VISIBLE : View.GONE);
+         mBinding.control.right.lock.setVisibility(isFullscreen() ? View.VISIBLE : View.GONE);
+         mBinding.control.action.parse.setVisibility(isUseParse() ? View.VISIBLE : View.GONE);
+         mBinding.control.info.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
+         mBinding.control.cast.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
+-        mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
++        mBinding.control.fullscreen.setImageResource(isFullscreen() ? androidx.media3.ui.R.drawable.exo_ic_fullscreen_exit : androidx.media3.ui.R.drawable.exo_ic_fullscreen_enter);
++        mBinding.control.center.setVisibility(isLock() ? View.GONE : (isScrubbing() && !isFullscreen() ? View.INVISIBLE : View.VISIBLE));
+         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+         mBinding.control.top.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+@@ -1246,7 +1309,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private void hideSheet() {
+-        getSupportFragmentManager().getFragments().stream().filter(fragment -> fragment instanceof BottomSheetDialogFragment).map(fragment -> (BottomSheetDialogFragment) fragment).forEach(BottomSheetDialogFragment::dismiss);
++        getSupportFragmentManager().getFragments().stream().filter(fragment -> fragment instanceof DialogFragment).map(fragment -> (DialogFragment) fragment).forEach(DialogFragment::dismissAllowingStateLoss);
+     }
+ 
+     private void setTraffic() {
+@@ -1266,6 +1329,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     @Override
+     protected void onScrubbingChanged(boolean scrubbing) {
++        if (!isLock()) mBinding.control.center.setVisibility(scrubbing && !isFullscreen() ? View.INVISIBLE : View.VISIBLE);
+         if (scrubbing) App.removeCallbacks(mR1);
+         else if (isVisible(mBinding.control.getRoot())) setR1Callback();
+     }
+@@ -1514,6 +1578,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private void checkOrientation(VideoSize size) {
++        if (manualRotate || isLock()) return;
+         if (isFullscreen() && !isRotate() && size.height > size.width) {
+             setRequestedOrientation(PlaybackOrientation.getPortraitVideoSizeOrientation());
+             setRotate(true);
+@@ -1526,7 +1591,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     private void changeHeight(VideoSize size) {
+         if (isLand() || isFullscreen() || isInPictureInPictureMode()) return;
+         int finalHeight = PlaybackOrientation.getVideoFrameHeight(size.width, size.height, size.pixelWidthHeightRatio,
+-                ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), ResUtil.dp2px(150));
++                ResUtil.getScreenWidth(), ResUtil.getScreenHeight(), ResUtil.dp2px(200));
+         if (finalHeight == 0) return;
+         if (mAnimator.isRunning()) mAnimator.cancel();
+         if (finalHeight == mFrameParams.height) return;
+@@ -1585,8 +1650,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     public void setRotate(boolean rotate) {
+         this.rotate = rotate;
+-        if (fullscreen && !rotate) setPadding(mBinding.control.getRoot());
+-        else noPadding(mBinding.control.getRoot());
++        applyInsets();
+     }
+ 
+     private void notifyItemChanged(RecyclerView view, RecyclerView.Adapter<?> adapter) {
+@@ -1631,7 +1695,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     @Override
+     public void onSpeedUp() {
+-        if (!isPlaybackReady() || !player().isPlaying() || !temporarySpeed.begin(player().getSpeed())) return;
++        if (service() == null || !isNativePlaybackCurrent() || !isPlaybackReady() || !player().isPlaying() || !temporarySpeed.begin(player().getSpeed())) return;
+         mBinding.widget.speed.setVisibility(View.VISIBLE);
+         mBinding.widget.speed.startAnimation(ResUtil.getAnim(R.anim.forward));
+         PlaybackAction.setSpeed(player(), mBinding.control.action.speed, PlayerSetting.getSpeed());
+@@ -1642,7 +1706,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         Float previousSpeed = temporarySpeed.end();
+         mBinding.widget.speed.clearAnimation();
+         mBinding.widget.speed.setVisibility(View.GONE);
+-        if (isPlaybackReady() && previousSpeed != null) PlaybackAction.setSpeed(player(), mBinding.control.action.speed, previousSpeed);
++        if (service() != null && isNativePlaybackCurrent() && isPlaybackReady() && previousSpeed != null) PlaybackAction.setSpeed(player(), mBinding.control.action.speed, previousSpeed);
+     }
+ 
+     @Override
+@@ -1665,18 +1729,19 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     @Override
+     public void onFlingUp() {
+-        if (mEpisodeAdapter.getItemCount() == 1) onRefresh();
+-        else mVod.nextEpisode(true);
++        if (!isFullscreen() || mEpisodeAdapter.getItemCount() <= 1) return;
++        mVod.nextEpisode(true);
+     }
+ 
+     @Override
+     public void onFlingDown() {
+-        if (mEpisodeAdapter.getItemCount() == 1) onRefresh();
+-        else mVod.prevEpisode(true);
++        if (!isFullscreen() || mEpisodeAdapter.getItemCount() <= 1) return;
++        mVod.prevEpisode(true);
+     }
+ 
+     @Override
+     public void onSeeking(long time) {
++        if (service() == null || !isNativePlaybackCurrent() || !player().canSeek()) return;
+         mBinding.widget.action.setImageResource(time > 0 ? R.drawable.ic_widget_forward : R.drawable.ic_widget_rewind);
+         mBinding.widget.time.setText(player().getPositionTime(time));
+         mBinding.widget.seek.setVisibility(View.VISIBLE);
+@@ -1685,6 +1750,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     @Override
+     public void onSeekEnd(long time) {
++        if (service() == null || !isNativePlaybackCurrent() || !player().canSeek()) return;
+         if (mVod != null) mVod.onSeek();
+         seekTo(time);
+     }
+@@ -1700,6 +1766,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         if (isLock()) return;
+         if (!isFullscreen()) {
+             enterFullscreen();
++        } else if (service() == null || !isNativePlaybackCurrent()) {
++            return;
+         } else if (player().isPlaying()) {
+             showControl();
+             onPaused();
+@@ -1726,7 +1794,9 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+         super.onActivityResult(requestCode, resultCode, data);
+-        if (resultCode == RESULT_OK && requestCode == 1001) PlayerHelper.onExternalResult(data, service()::dispatchNext, controller()::seekTo);
++        if (resultCode == RESULT_OK && requestCode == 1001 && service() != null && controller() != null) {
++            PlayerHelper.onExternalResult(data, service()::dispatchNext, controller()::seekTo);
++        }
+     }
+ 
+     @Override
+@@ -1754,9 +1824,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     @Override
+     public void onConfigurationChanged(@NonNull Configuration newConfig) {
+         super.onConfigurationChanged(newConfig);
+-        if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT && !isRotate() && !isLock()) exitFullscreen();
+-        if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) enterFullscreen();
++        if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT && !isRotate() && !isLock()) exitFullscreen(true);
++        if (isAutoRotate() && isPort() && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE && !isLock()) enterFullscreen(true);
+         if (isFullscreen()) Util.hideSystemUI(this);
++        ViewCompat.requestApplyInsets(mBinding.getRoot());
+     }
+ 
+     @Override
+@@ -1768,7 +1839,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      @Override
      protected void onStart() {
          super.onStart();
@@ -10194,11 +11147,242 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..1516b40b2a4eb7b12d16180dff4f5a0b
          mClock.stop().start();
          setAudioOnly(false);
          setStop(false);
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java
+index 27f03860f60860c9783b3327e211af856622af9a..e32355dea4adc5e5f2f1959aad459e009ee7473e 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java
+@@ -14,6 +14,9 @@ import androidx.activity.EdgeToEdge;
+ import androidx.activity.OnBackPressedCallback;
+ import androidx.activity.SystemBarStyle;
+ import androidx.appcompat.app.AppCompatActivity;
++import androidx.core.graphics.Insets;
++import androidx.core.view.ViewCompat;
++import androidx.core.view.WindowInsetsCompat;
+ import androidx.fragment.app.FragmentActivity;
+ import androidx.viewbinding.ViewBinding;
+ 
+@@ -54,10 +57,26 @@ public abstract class BaseActivity extends AppCompatActivity {
+     @Override
+     public void setContentView(View view) {
+         super.setContentView(view);
++        applySystemBarInsets(view);
+         if (!customWall()) return;
+         ((ViewGroup) findViewById(android.R.id.content)).addView(new CustomWallView(this, null), 0, new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+     }
+ 
++    private void applySystemBarInsets(View view) {
++        if (view == null || !view.getFitsSystemWindows()) return;
++        view.setFitsSystemWindows(false);
++        int baseLeft = view.getPaddingLeft();
++        int baseTop = view.getPaddingTop();
++        int baseRight = view.getPaddingRight();
++        int baseBottom = view.getPaddingBottom();
++        ViewCompat.setOnApplyWindowInsetsListener(view, (target, insets) -> {
++            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
++            target.setPadding(baseLeft + bars.left, baseTop + bars.top, baseRight + bars.right, baseBottom + bars.bottom);
++            return insets.inset(bars.left, bars.top, bars.right, bars.bottom);
++        });
++        ViewCompat.requestApplyInsets(view);
++    }
++
+     protected FragmentActivity getActivity() {
+         return this;
+     }
+@@ -92,7 +111,7 @@ public abstract class BaseActivity extends AppCompatActivity {
+         int left = cutout.getSafeInsetLeft();
+         int right = cutout.getSafeInsetRight();
+         int bottom = cutout.getSafeInsetBottom();
+-        int padding = left | right | top | bottom;
++        int padding = Math.max(Math.max(left, right), Math.max(top, bottom));
+         layout.setPadding(padding, 0, leftOnly ? 0 : padding, 0);
+     }
+ 
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/custom/CustomKeyDown.java b/app/src/mobile/java/com/fongmi/android/tv/ui/custom/CustomKeyDown.java
+index 49d5429c82f943bb0f35aff0b0a802144f345c86..e3229f1bc51d875449d664ddc9de743e51380688 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/custom/CustomKeyDown.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/custom/CustomKeyDown.java
+@@ -59,9 +59,19 @@ public class CustomKeyDown extends GestureDetector.SimpleOnGestureListener imple
+         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) cancelGesture();
+         if (action == MotionEvent.ACTION_DOWN) multiTouch = false;
+         if (action == MotionEvent.ACTION_POINTER_DOWN) multiTouch = true;
+-        if (action == MotionEvent.ACTION_UP) listener.onTouchEnd();
+-        if (changeSpeed && action == MotionEvent.ACTION_UP) endSpeed();
+-        if (changeTime && action == MotionEvent.ACTION_UP) listener.onSeekEnd(time);
++        if (action == MotionEvent.ACTION_UP) {
++            listener.onTouchEnd();
++            if (changeSpeed) endSpeed();
++            if (changeTime) {
++                long pendingTime = time;
++                changeTime = false;
++                time = 0;
++                listener.onSeekEnd(pendingTime);
++            }
++            changeBright = false;
++            changeVolume = false;
++            touch = false;
++        }
+         return e.getPointerCount() == 2 ? scaleDetector.onTouchEvent(e) : detector.onTouchEvent(e);
+     }
+ 
+@@ -138,7 +148,7 @@ public class CustomKeyDown extends GestureDetector.SimpleOnGestureListener imple
+ 
+     @Override
+     public boolean onScroll(MotionEvent e1, @NonNull MotionEvent e2, float distanceX, float distanceY) {
+-        if (isMultiple(e1) || isEdge(e1) || changeScale || lock || changeSpeed) return true;
++        if (e1 == null || isMultiple(e1) || isEdge(e1) || changeScale || lock || changeSpeed) return true;
+         float deltaX = e2.getX() - e1.getX();
+         float deltaY = e1.getY() - e2.getY();
+         if (touch) checkFunc(Math.abs(deltaX), Math.abs(deltaY), e2);
+@@ -164,7 +174,7 @@ public class CustomKeyDown extends GestureDetector.SimpleOnGestureListener imple
+ 
+     @Override
+     public boolean onFling(MotionEvent e1, @NonNull MotionEvent e2, float velocityX, float velocityY) {
+-        if (isMultiple(e1) || isEdge(e1) || isSide(e1) || changeScale || lock || animating) return true;
++        if (e1 == null || isMultiple(e1) || isEdge(e1) || isSide(e1) || changeScale || lock || animating) return true;
+         checkFunc(e1, e2);
+         return true;
+     }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ConfigDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ConfigDialog.java
+index 787f4e825c0f70c50050da8f2cdb1f536cbceec3..ed9fd27685f4015a2a862e964794a84c20bafe61 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ConfigDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ConfigDialog.java
+@@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.dialog;
+ import android.app.Activity;
+ import android.content.DialogInterface;
+ import android.content.Intent;
++import android.os.Bundle;
+ import android.text.TextUtils;
+ import android.view.View;
+ import android.view.inputmethod.EditorInfo;
+@@ -26,33 +27,51 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+ 
+ public class ConfigDialog extends BaseAlertDialog {
+ 
++    private static final String ARG_TYPE = "type";
++    private static final String ARG_EDIT = "edit";
++
+     private DialogConfigBinding binding;
+     private boolean append = true;
+-    private boolean edit;
+     private String ori;
+-    private int type;
+ 
+     public static ConfigDialog create() {
+         return new ConfigDialog();
+     }
+ 
++    private Bundle args() {
++        Bundle args = getArguments();
++        if (args == null) {
++            args = new Bundle();
++            setArguments(args);
++        }
++        return args;
++    }
++
++    private int getType() {
++        return getArguments() == null ? 0 : getArguments().getInt(ARG_TYPE, 0);
++    }
++
++    private boolean isEdit() {
++        return getArguments() != null && getArguments().getBoolean(ARG_EDIT, false);
++    }
++
+     public ConfigDialog vod() {
+-        type = 0;
++        args().putInt(ARG_TYPE, 0);
+         return this;
+     }
+ 
+     public ConfigDialog live() {
+-        type = 1;
++        args().putInt(ARG_TYPE, 1);
+         return this;
+     }
+ 
+     public ConfigDialog wall() {
+-        type = 2;
++        args().putInt(ARG_TYPE, 2);
+         return this;
+     }
+ 
+     public ConfigDialog edit() {
+-        edit = true;
++        args().putBoolean(ARG_EDIT, true);
+         return this;
+     }
+ 
+@@ -67,14 +86,15 @@ public class ConfigDialog extends BaseAlertDialog {
+ 
+     @Override
+     protected MaterialAlertDialogBuilder getBuilder() {
+-        return builder().setTitle(type == 0 ? R.string.setting_vod : type == 1 ? R.string.setting_live : R.string.setting_wall).setView(getBinding().getRoot()).setPositiveButton(edit ? R.string.dialog_edit : R.string.dialog_positive, this::onPositive).setNegativeButton(R.string.dialog_negative, null);
++        int type = getType();
++        return builder().setTitle(type == 0 ? R.string.setting_vod : type == 1 ? R.string.setting_live : R.string.setting_wall).setView(getBinding().getRoot()).setPositiveButton(isEdit() ? R.string.dialog_edit : R.string.dialog_positive, this::onPositive).setNegativeButton(R.string.dialog_negative, null);
+     }
+ 
+     @Override
+     protected void initView() {
+         binding.name.setText(getConfig().getName());
+         binding.url.setText(ori = getConfig().getUrl());
+-        binding.input.setVisibility(edit ? View.VISIBLE : View.GONE);
++        binding.input.setVisibility(isEdit() ? View.VISIBLE : View.GONE);
+         binding.url.setSelection(TextUtils.isEmpty(ori) ? 0 : ori.length());
+     }
+ 
+@@ -94,11 +114,11 @@ public class ConfigDialog extends BaseAlertDialog {
+     }
+ 
+     private Config getConfig() {
+-        return switch (type) {
++        return switch (getType()) {
+             case 0 -> VodConfig.get().getConfig();
+             case 1 -> LiveConfig.get().getConfig();
+             case 2 -> WallConfig.get().getConfig();
+-            default -> null;
++            default -> VodConfig.get().getConfig();
+         };
+     }
+ 
+@@ -124,17 +144,22 @@ public class ConfigDialog extends BaseAlertDialog {
+     }
+ 
+     private void onPositive(DialogInterface dialog, int which) {
++        int type = getType();
+         String url = binding.url.getText().toString().trim();
+         String name = binding.name.getText().toString().trim();
+-        if (edit) Config.find(ori, type).url(url).name(name).update();
++        if (isEdit()) Config.find(ori, type).url(url).name(name).update();
+         if (url.isEmpty()) Config.delete(ori, type);
+-        ((ConfigListener) requireParentFragment()).setConfig(Config.find(url, type));
++        if (getParentFragment() instanceof ConfigListener listener) listener.setConfig(Config.find(url, type));
+         dismiss();
+     }
+ 
+     private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+-        ((ConfigListener) requireParentFragment()).setConfig(Config.find("file:/" + FileChooser.getPathFromUri(result.getData().getData()).replace(Path.rootPath(), ""), type));
++        String path = FileChooser.getPathFromUri(result.getData().getData());
++        if (TextUtils.isEmpty(path)) return;
++        if (getParentFragment() instanceof ConfigListener listener) {
++            listener.setConfig(Config.find("file:/" + path.replace(Path.rootPath(), ""), getType()));
++        }
+         dismiss();
+     });
+ }
+\ No newline at end of file
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ControlDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ControlDialog.java
-index 127fa4ddee4a16f3c421ff05e2c123f95434a8aa..18698ba3766d229b30873641e6993d607dfe918f 100644
+index 127fa4ddee4a16f3c421ff05e2c123f95434a8aa..0c6e8dea22d36764b7ca00715bf29fbd5f89eb06 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ControlDialog.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ControlDialog.java
-@@ -83,9 +83,6 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+@@ -80,12 +80,13 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+ 
+     @Override
+     protected void initView() {
++        if (parent == null || player == null) {
++            dismissAllowingStateLoss();
++            return;
++        }
          binding.decode.setText(parent.control.action.decode.getText());
          binding.ending.setText(parent.control.action.ending.getText());
          binding.opening.setText(parent.control.action.opening.getText());
@@ -10208,7 +11392,14 @@ index 127fa4ddee4a16f3c421ff05e2c123f95434a8aa..18698ba3766d229b30873641e6993d60
          binding.repeat.setSelected(parent.control.action.repeat.isSelected());
          binding.timer.setSelected(Timer.get().isRunning());
          setMediaOptionVisible();
-@@ -103,8 +100,6 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+@@ -97,14 +98,13 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+ 
+     @Override
+     protected void initEvent() {
++        if (parent == null || player == null) return;
+         binding.timer.setOnClickListener(this::onTimer);
+         binding.speed.addOnChangeListener(this::setSpeed);
+         for (TextView view : scales) view.setOnClickListener(this::setScale);
          binding.text.setOnClickListener(v -> dismiss(parent.control.action.text));
          binding.audio.setOnClickListener(v -> dismiss(parent.control.action.audio));
          binding.video.setOnClickListener(v -> dismiss(parent.control.action.video));
@@ -10217,7 +11408,7 @@ index 127fa4ddee4a16f3c421ff05e2c123f95434a8aa..18698ba3766d229b30873641e6993d60
          binding.player.setOnClickListener(v -> dismiss(parent.control.action.player));
          binding.danmaku.setOnClickListener(v -> dismiss(parent.control.action.danmaku));
          binding.edition.setOnClickListener(v -> dismiss(parent.control.action.edition));
-@@ -123,13 +118,6 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+@@ -123,13 +123,6 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
          dismiss();
      }
  
@@ -10231,8 +11422,283 @@ index 127fa4ddee4a16f3c421ff05e2c123f95434a8aa..18698ba3766d229b30873641e6993d60
      private void setSpeed(@NonNull Slider slider, float value, boolean fromUser) {
          parent.control.action.speed.setText(player.setSpeed(value));
          if (history != null) history.setSpeed(player.getSpeed());
+@@ -173,12 +166,16 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+     }
+ 
+     private void dismiss(View view) {
+-        App.post(view::performClick, 200);
++        FragmentActivity host = getActivity();
++        App.post(() -> {
++            if (host != null && !host.isFinishing() && !host.isDestroyed() && view.isAttachedToWindow()) view.performClick();
++        }, 200);
+         dismiss();
+     }
+ 
+     public void setPlayer() {
+-        binding.speed.setValue(Math.max(player.getSpeed(), 0.5f));
++        float speed = Math.round(player.getSpeed() * 4f) / 4f;
++        binding.speed.setValue(Math.clamp(speed, 0.25f, 5.0f));
+         binding.player.setText(parent.control.action.player.getText());
+         binding.decode.setVisibility(parent.control.action.decode.getVisibility());
+         binding.danmaku.setVisibility(parent.control.action.danmaku.getVisibility());
+@@ -193,7 +190,10 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
+         binding.text.setVisibility(parent.control.action.text.getVisibility());
+         binding.audio.setVisibility(parent.control.action.audio.getVisibility());
+         binding.video.setVisibility(parent.control.action.video.getVisibility());
+-        binding.track.setVisibility(View.VISIBLE);
++        boolean hasTrack = binding.text.getVisibility() == View.VISIBLE
++                || binding.audio.getVisibility() == View.VISIBLE
++                || binding.video.getVisibility() == View.VISIBLE;
++        binding.track.setVisibility(hasTrack ? View.VISIBLE : View.GONE);
+     }
+ 
+     public void setMediaOptionVisible() {
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeGridDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeGridDialog.java
+index 2176d4a18d7be4cbc889759ddaba1d9846175aff..714c8850e7f6245d8d18ce41d6828dff483d2aed 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeGridDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeGridDialog.java
+@@ -60,6 +60,10 @@ public class EpisodeGridDialog extends BaseBottomSheetDialog {
+ 
+     @Override
+     protected void initView() {
++        if (episodes == null || episodes.isEmpty()) {
++            dismissAllowingStateLoss();
++            return;
++        }
+         setSpanCount();
+         setTitles();
+         setPager();
+@@ -83,7 +87,7 @@ public class EpisodeGridDialog extends BaseBottomSheetDialog {
+     }
+ 
+     private void setTitles() {
+-        if (reverse) for (int i = episodes.size(); i > 0; i -= itemCount) titles.add(i + " - " + Math.max(i - itemCount - 1, 1));
++        if (reverse) for (int i = episodes.size(); i > 0; i -= itemCount) titles.add(i + " - " + Math.max(i - itemCount + 1, 1));
+         else for (int i = 0; i < episodes.size(); i += itemCount) titles.add((i + 1) + " - " + Math.min(i + itemCount, episodes.size()));
+     }
+ 
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeListDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeListDialog.java
+index 8a1d385d12b8933ac9f57c56a4f2cfb3637fd079..9c4efef7a2b7dc8c7fe3c2f753c264efd2df89d6 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeListDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeListDialog.java
+@@ -45,13 +45,20 @@ public class EpisodeListDialog extends BaseSideSheetDialog implements EpisodeAda
+     @Override
+     protected int getWidth() {
+         int minWidth = ResUtil.dp2px(200);
+-        int maxWidth = ResUtil.getScreenWidth() / 3;
+-        for (Episode item : episodes) minWidth = Math.max(minWidth, ResUtil.getTextWidth(item.getName(), 14));
+-        return Math.min(minWidth, maxWidth);
++        if (episodes == null) return minWidth;
++        int screenWidth = ResUtil.getScreenWidth(requireActivity());
++        int maxWidth = Math.max(minWidth, Math.min(ResUtil.dp2px(320), screenWidth * 2 / 3));
++        int desired = minWidth;
++        for (Episode item : episodes) desired = Math.max(desired, ResUtil.getTextWidth(item.getName(), 14) + ResUtil.dp2px(48));
++        return Math.min(desired, maxWidth);
+     }
+ 
+     @Override
+     protected void initView() {
++        if (episodes == null) {
++            dismissAllowingStateLoss();
++            return;
++        }
+         setRecyclerView();
+         adapter.addAll(episodes);
+         binding.recycler.scrollToPosition(adapter.getPosition());
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/FilterDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/FilterDialog.java
+index 0472ff644e19b51f515e5c483259c74093340447..0e4ad879ed17af3e084d75bd15280d7341f33097 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/FilterDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/FilterDialog.java
+@@ -43,6 +43,11 @@ public class FilterDialog extends BaseBottomSheetDialog {
+ 
+     @Override
+     protected void initView() {
++        if (listener == null && getParentFragment() instanceof FilterListener parent) listener = parent;
++        if (filter == null || listener == null) {
++            dismissAllowingStateLoss();
++            return;
++        }
+         binding.recycler.setHasFixedSize(true);
+         binding.recycler.setAdapter(new FilterAdapter(listener, filter));
+     }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ReceiveDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ReceiveDialog.java
+index ec745376166a31a67536b2b4a08473f8fe69096a..7cc4b80d42b8e067a74ae6350fab3c96b4cefea1 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ReceiveDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ReceiveDialog.java
+@@ -50,6 +50,10 @@ public class ReceiveDialog extends BaseBottomSheetDialog {
+ 
+     @Override
+     protected void initView() {
++        if (event == null || event.history() == null || event.device() == null) {
++            dismissAllowingStateLoss();
++            return;
++        }
+         History item = event.history();
+         binding.name.setText(item.getVodName());
+         binding.from.setText(event.device().getName());
+@@ -58,6 +62,7 @@ public class ReceiveDialog extends BaseBottomSheetDialog {
+ 
+     @Override
+     protected void initEvent() {
++        if (event == null) return;
+         binding.frame.setOnClickListener(v -> onReceiveCast());
+     }
+ 
+@@ -87,6 +92,7 @@ public class ReceiveDialog extends BaseBottomSheetDialog {
+         return new Callback() {
+             @Override
+             public void success() {
++                if (!isAdded() || binding == null || event == null) return;
+                 onReceiveCast();
+                 hideProgress();
+             }
+@@ -94,7 +100,7 @@ public class ReceiveDialog extends BaseBottomSheetDialog {
+             @Override
+             public void error(String msg) {
+                 Notify.show(msg);
+-                hideProgress();
++                if (isAdded() && binding != null) hideProgress();
+             }
+         };
+     }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SiteDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SiteDialog.java
+index cd03a661d80fdad5f95971a6f8176513a63511f9..a8c92773e065207ecf39a67e71d6a508029a8363 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SiteDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SiteDialog.java
+@@ -1,5 +1,7 @@
+ package com.fongmi.android.tv.ui.dialog;
+ 
++import android.os.Bundle;
++
+ import androidx.fragment.app.Fragment;
+ import androidx.viewbinding.ViewBinding;
+ 
+@@ -14,23 +16,41 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+ 
+ public class SiteDialog extends BaseAlertDialog implements SiteAdapter.OnClickListener {
+ 
++    private static final String ARG_SEARCH = "search";
++    private static final String ARG_CHANGE = "change";
++
+     private DialogSiteBinding binding;
+     private SiteListener listener;
+     private SiteAdapter adapter;
+-    private boolean search;
+-    private boolean change;
+ 
+     public static SiteDialog create() {
+         return new SiteDialog();
+     }
+ 
++    private Bundle args() {
++        Bundle args = getArguments();
++        if (args == null) {
++            args = new Bundle();
++            setArguments(args);
++        }
++        return args;
++    }
++
++    private boolean isSearch() {
++        return getArguments() != null && getArguments().getBoolean(ARG_SEARCH, false);
++    }
++
++    private boolean isChange() {
++        return getArguments() != null && getArguments().getBoolean(ARG_CHANGE, false);
++    }
++
+     public SiteDialog search() {
+-        search = true;
++        args().putBoolean(ARG_SEARCH, true);
+         return this;
+     }
+ 
+     public SiteDialog change() {
+-        change = true;
++        args().putBoolean(ARG_CHANGE, true);
+         return this;
+     }
+ 
+@@ -53,7 +73,7 @@ public class SiteDialog extends BaseAlertDialog implements SiteAdapter.OnClickLi
+     protected void initView() {
+         adapter = new SiteAdapter(this);
+         binding.recycler.setAdapter(adapter);
+-        adapter.search(search).change(change);
++        adapter.search(isSearch()).change(isChange());
+         binding.recycler.setItemAnimator(null);
+         binding.recycler.setHasFixedSize(true);
+         binding.recycler.addItemDecoration(new SpaceItemDecoration(1, 8));
+@@ -62,6 +82,7 @@ public class SiteDialog extends BaseAlertDialog implements SiteAdapter.OnClickLi
+ 
+     @Override
+     public void onTextClick(Site item) {
++        if (listener == null && getParentFragment() instanceof SiteListener parent) listener = parent;
+         if (listener != null) listener.setSite(item);
+         dismiss();
+     }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SyncDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SyncDialog.java
+index c23fd0cfda8d084ec9500756c64be81c798ddf28..6d0119cde3d17077df63e468cf9fbc20aee0bc68 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SyncDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/SyncDialog.java
+@@ -95,6 +95,10 @@ public class SyncDialog extends BaseBottomSheetDialog implements DeviceAdapter.O
+ 
+     @Override
+     protected void initView() {
++        if (type == null) {
++            dismissAllowingStateLoss();
++            return;
++        }
+         binding.mode.setVisibility(View.VISIBLE);
+         setRecyclerView();
+         getDevice();
+@@ -103,6 +107,7 @@ public class SyncDialog extends BaseBottomSheetDialog implements DeviceAdapter.O
+ 
+     @Override
+     protected void initEvent() {
++        if (type == null) return;
+         binding.mode.setOnClickListener(v -> onMode());
+         binding.scan.setOnClickListener(v -> onScan());
+         binding.refresh.setOnClickListener(v -> onRefresh());
+@@ -147,11 +152,12 @@ public class SyncDialog extends BaseBottomSheetDialog implements DeviceAdapter.O
+     }
+ 
+     private void onSuccess() {
+-        dismiss();
++        if (isAdded()) dismissAllowingStateLoss();
+     }
+ 
+     @Override
+     public void onFind(Device device) {
++        if (binding == null || adapter == null) return;
+         binding.recycler.setVisibility(View.VISIBLE);
+         adapter.sort(device);
+     }
+@@ -192,8 +198,9 @@ public class SyncDialog extends BaseBottomSheetDialog implements DeviceAdapter.O
+ 
+     @Override
+     public void onDestroyView() {
+-        super.onDestroyView();
+         scanTask.stop();
++        binding = null;
++        super.onDestroyView();
+     }
+ 
+     private final ActivityResultLauncher<Intent> launcher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java
+index 7f2825fac72e000f79b13108d4ca28b5edd03cdb..28c21b43d87ed66b84d4ec2b5096d9b99311240e 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java
+@@ -11,7 +11,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+ 
+ public class ThemeDialog extends BaseAlertDialog implements ThemeAdapter.OnClickListener {
+ 
+-    private static final int[] COLORS = {-1, 0, 0xFF6750A4, 0xFF3949AB, 0xFF1E88E5, 0xFF00ACC1, 0xFF00897B, 0xFF43A047, 0xFF7CB342, 0xFFFB8C00, 0xFFE53935, 0xFFD81B60, 0xFF8E24AA, 0xFF6D4C41,};
++    private static final int[] COLORS = {-1, 0, Setting.THEME_AMBER_GOLD, 0xFF6750A4, 0xFF3949AB, 0xFF1E88E5, 0xFF00ACC1, 0xFF00897B, 0xFF43A047, 0xFF7CB342, 0xFFFB8C00, 0xFFE53935, 0xFFD81B60, 0xFF8E24AA, 0xFF6D4C41};
+     private DialogThemeBinding binding;
+ 
+     public static void show(Fragment fragment) {
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/UpdateDialog.java b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/UpdateDialog.java
-index e65b1d8dfff6f276e72181b59c23a7c6bfe14f80..d35503dbeeeb92e56f7abf0dcabd489be206771b 100644
+index e65b1d8dfff6f276e72181b59c23a7c6bfe14f80..b183339f5839392f760f00f989d36719c33d3418 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/UpdateDialog.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/dialog/UpdateDialog.java
 @@ -1,6 +1,7 @@
@@ -10261,7 +11727,7 @@ index e65b1d8dfff6f276e72181b59c23a7c6bfe14f80..d35503dbeeeb92e56f7abf0dcabd489b
  
      public static UpdateDialog create() {
          return new UpdateDialog();
-@@ -73,19 +78,48 @@ public class UpdateDialog extends BaseAlertDialog {
+@@ -73,19 +78,54 @@ public class UpdateDialog extends BaseAlertDialog {
      }
  
      public void setProgress(int progress) {
@@ -10281,20 +11747,26 @@ index e65b1d8dfff6f276e72181b59c23a7c6bfe14f80..d35503dbeeeb92e56f7abf0dcabd489b
 +        renderTransfer();
 +    }
 +
-+    public void setTesting() { status(getString(R.string.update_testing_routes)); }
++    public void setTesting() {
++        if (isAdded() && binding != null) status(getString(R.string.update_testing_routes));
++    }
 +
-+    public void setSwitching() { status(getString(R.string.update_switching_route)); }
++    public void setSwitching() {
++        if (isAdded() && binding != null) status(getString(R.string.update_switching_route));
++    }
 +
 +    public void setTransfer(long speed, long seconds) {
 +        bytesPerSecond = speed;
 +        remainingSeconds = seconds;
 +        renderTransfer();
+     }
+ 
+     public void setVerifying() {
++        if (isAdded() && binding != null) status(getString(R.string.update_download_verifying));
 +    }
 +
-+    public void setVerifying() { status(getString(R.string.update_download_verifying)); }
-+
 +    private void renderTransfer() {
-+        if (binding == null) return;
++        if (!isAdded() || binding == null) return;
 +        String text = getString(R.string.update_download_progress, sourceAttempt, sourceCount, percent);
 +        if (bytesPerSecond > 0) {
 +            text += "\n" + UpdateProgressText.speed(bytesPerSecond);
@@ -10302,11 +11774,10 @@ index e65b1d8dfff6f276e72181b59c23a7c6bfe14f80..d35503dbeeeb92e56f7abf0dcabd489b
 +                    UpdateProgressText.duration(remainingSeconds));
 +        } else text += "\n" + getString(R.string.update_waiting_data);
 +        status(text);
-     }
- 
--    public void setVerifying() {
++    }
++
 +    private void status(String text) {
-+        if (binding == null) return;
++        if (!isAdded() || binding == null) return;
 +        binding.updateStatus.setVisibility(View.VISIBLE);
 +        binding.updateStatus.setText(text);
          AlertDialog dialog = (AlertDialog) getDialog();
@@ -10315,8 +11786,151 @@ index e65b1d8dfff6f276e72181b59c23a7c6bfe14f80..d35503dbeeeb92e56f7abf0dcabd489b
      }
  
      @Override
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
+index 97028e2a9bac5923fd3d47d6215c029eb3dd35a2..1faaec054ac97a949e6f2bfad37d2cdbcb0cadbe 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/CollectFragment.java
+@@ -49,6 +49,7 @@ public class CollectFragment extends BaseFragment implements MenuProvider, Colle
+     private CustomScroller mScroller;
+     private SiteViewModel mViewModel;
+     private List<Site> mSites;
++    private boolean mHasResults;
+     private boolean mViewReady;
+     private final SourceAggregator mAggregator = new SourceAggregator();
+     private final List<Vod> mAggregated = new ArrayList<>();
+@@ -136,12 +137,30 @@ public class CollectFragment extends BaseFragment implements MenuProvider, Colle
+     }
+ 
+     private void search() {
+-        if (!mViewReady || mSites == null || mSites.isEmpty() || mCollectAdapter == null || mViewModel == null) return;
++        if (!mViewReady || mBinding == null || mCollectAdapter == null || mViewModel == null) return;
++        mHasResults = false;
++        mAggregated.clear();
++        if (mSites == null || mSites.isEmpty()) {
++            mBinding.progressLayout.showEmpty();
++            return;
++        }
++        mBinding.progressLayout.showProgress();
+         mCollectAdapter.reset(() -> {
+-            if (mViewReady && mViewModel != null) mViewModel.searchContent(mSites, getKeyword(), false);
++            if (mViewReady && mViewModel != null) mViewModel.searchContent(mSites, getKeyword(), false, this::onSearchComplete);
+         });
+     }
+ 
++    private void onSearchComplete(boolean allFinished) {
++        if (!mViewReady || mBinding == null) return;
++        if (!mHasResults) mBinding.progressLayout.showEmpty();
++    }
++
++    private List<Vod> copyVods(List<Vod> items) {
++        List<Vod> copies = new ArrayList<>(items.size());
++        for (Vod item : items) copies.add(item.copy());
++        return copies;
++    }
++
+     private int getCount() {
+         int count = ResUtil.isLand(requireActivity()) ? 2 : 1;
+         if (ResUtil.isPad()) count++;
+@@ -149,13 +168,14 @@ public class CollectFragment extends BaseFragment implements MenuProvider, Colle
+     }
+ 
+     private void setCollect(Result result) {
+-        if (!mViewReady || mCollectAdapter == null || mSearchAdapter == null || result == null || result.getList().isEmpty()) return;
++        if (!mViewReady || mBinding == null || mCollectAdapter == null || mSearchAdapter == null || result == null || result.getList().isEmpty()) return;
++        mHasResults = true;
++        mBinding.progressLayout.showContent();
++        boolean legacy = SourceSelectionSetting.getMode() == SourceSelectionMode.LEGACY;
++        if (!legacy) mAggregator.mergeInto(mAggregated, copyVods(result.getList()));
+         if (mCollectAdapter.getPosition() == 0) {
+-            if (SourceSelectionSetting.getMode() == SourceSelectionMode.LEGACY) mSearchAdapter.append(result.getList());
+-            else {
+-                mAggregator.mergeInto(mAggregated, result.getList());
+-                mSearchAdapter.replace(new ArrayList<>(mAggregated));
+-            }
++            if (legacy) mSearchAdapter.append(result.getList());
++            else mSearchAdapter.replace(copyVods(mAggregated));
+         }
+         mCollectAdapter.add(result.getList());
+     }
+@@ -174,11 +194,14 @@ public class CollectFragment extends BaseFragment implements MenuProvider, Colle
+     public void onItemClick(int position, Collect item) {
+         if (!mViewReady || mBinding == null || mCollectAdapter == null || mSearchAdapter == null || mScroller == null || item == null) return;
+         if (position < 0 || position >= mCollectAdapter.getItemCount()) return;
++        List<Vod> display = position == 0 && SourceSelectionSetting.getMode() != SourceSelectionMode.LEGACY
++                ? copyVods(mAggregated) : item.getList();
+         SearchAdapter adapter = mSearchAdapter;
+-        adapter.replace(item.getList(), () -> {
++        adapter.replace(display, () -> {
+             if (mViewReady && mBinding != null && mSearchAdapter == adapter) mBinding.recycler.scrollToPosition(0);
+         });
+         mCollectAdapter.setSelected(position);
++        mScroller.reset();
+         mScroller.setPage(item.getPage());
+     }
+ 
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SearchFragment.java b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SearchFragment.java
+index 79fbbf0aa34c7100db1bde7c50929265cfaf3999..61cff4083c8bf6c4a17400351cf53a6a532b919e 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SearchFragment.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SearchFragment.java
+@@ -47,6 +47,9 @@ import okhttp3.Response;
+ 
+ public class SearchFragment extends BaseFragment implements MenuProvider, WordAdapter.OnClickListener, RecordAdapter.OnClickListener {
+ 
++    private static final String TAG_HOT = "search_hot";
++    private static final String TAG_SUGGEST = "search_suggest";
++
+     private FragmentSearchBinding mBinding;
+     private RecordAdapter mRecordAdapter;
+     private WordAdapter mWordAdapter;
+@@ -153,20 +156,24 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
+     }
+ 
+     private void getHot() {
++        OkHttp.cancel(TAG_SUGGEST);
++        OkHttp.cancel(TAG_HOT);
+         mBinding.word.setText(R.string.search_hot);
+         mWordAdapter.setItems(Word.objectFrom(Setting.getHot()).getData());
+-        OkHttp.newCall("https://hot.api.coolmarket.eu.org/api/douban-hot-mixed").enqueue(getCallback(true));
++        OkHttp.newCall("https://hot.api.coolmarket.eu.org/api/douban-hot-mixed", TAG_HOT).enqueue(getCallback(true));
+     }
+ 
+     private void getSuggest(String text) {
++        OkHttp.cancel(TAG_SUGGEST);
+         mBinding.word.setText(R.string.search_suggest);
+-        OkHttp.newCall("https://suggest.video.iqiyi.com/?if=mobile&key=" + URLEncoder.encode(text)).enqueue(getCallback(false));
++        OkHttp.newCall("https://suggest.video.iqiyi.com/?if=mobile&key=" + URLEncoder.encode(text), TAG_SUGGEST).enqueue(getCallback(false));
+     }
+ 
+     private Callback getCallback(boolean hot) {
+         return new Callback() {
+             @Override
+             public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
++                if (!response.isSuccessful() || response.body() == null) return;
+                 String result = response.body().string();
+                 if (TextUtils.isEmpty(result)) return;
+                 App.post(() -> setWordAdapter(result, hot));
+@@ -175,6 +182,7 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
+     }
+ 
+     private void setWordAdapter(String result, boolean save) {
++        if (!isAdded() || getView() == null || mBinding == null || mWordAdapter == null) return;
+         if (!save && mBinding.keyword.getText().toString().trim().isEmpty()) return;
+         mWordAdapter.setItems(Word.objectFrom(result).getData());
+         if (save) Setting.putHot(result);
+@@ -229,7 +237,10 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
+ 
+     @Override
+     public void onDestroyView() {
+-        super.onDestroyView();
++        OkHttp.cancel(TAG_HOT);
++        OkHttp.cancel(TAG_SUGGEST);
+         requireActivity().removeMenuProvider(this);
++        mBinding = null;
++        super.onDestroyView();
+     }
+ }
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingFragment.java b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingFragment.java
-index 76aaa3bbe889e01b5d108a40f244e1e3d3265661..366b6c5fae872aa2ca9ffeb6470c4437dc103385 100644
+index 76aaa3bbe889e01b5d108a40f244e1e3d3265661..14f7a562a59cbaf0086f519c4d1dbe6ea2a052dd 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingFragment.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingFragment.java
 @@ -1,5 +1,9 @@
@@ -10345,6 +11959,15 @@ index 76aaa3bbe889e01b5d108a40f244e1e3d3265661..366b6c5fae872aa2ca9ffeb6470c4437
  import com.fongmi.android.tv.ui.dialog.CloudflarePreferredDialog;
  import com.fongmi.android.tv.ui.dialog.HistoryDialog;
  import com.fongmi.android.tv.ui.dialog.LiveDialog;
+@@ -131,7 +137,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
+         FileUtil.getCacheSize(new Callback() {
+             @Override
+             public void success(String result) {
+-                mBinding.cacheText.setText(result);
++                if (isAdded() && mBinding != null) mBinding.cacheText.setText(result);
+             }
+         });
+     }
 @@ -139,6 +145,8 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
      @Override
      protected void initEvent() {
@@ -10354,6 +11977,22 @@ index 76aaa3bbe889e01b5d108a40f244e1e3d3265661..366b6c5fae872aa2ca9ffeb6470c4437
          mBinding.doh.setOnClickListener(this::setDoh);
          mBinding.ech.setOnClickListener(this::setEch);
          mBinding.echInfo.setOnClickListener(this::showEchInfo);
+@@ -203,13 +211,13 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
+         return new Callback() {
+             @Override
+             public void start() {
+-                Notify.progress(requireActivity());
++                if (isAdded()) Notify.progress(requireActivity());
+             }
+ 
+             @Override
+             public void success() {
+                 Notify.dismiss();
+-                setCacheText();
++                if (isAdded() && mBinding != null) setCacheText();
+             }
+ 
+             @Override
 @@ -371,6 +379,22 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
      }
  
@@ -10377,16 +12016,37 @@ index 76aaa3bbe889e01b5d108a40f244e1e3d3265661..366b6c5fae872aa2ca9ffeb6470c4437
          Updater.create().force().start(requireActivity());
      }
  
-@@ -381,8 +405,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
+@@ -381,8 +405,9 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
      }
  
      private void setWallRefresh(View view) {
 -        Setting.putWall(0);
 -        WallConfig.get().load(getCallback());
-+        CinemaWallpaper.load(getCallback());
++        Callback callback = getCallback();
++        callback.start();
++        CinemaWallpaper.load(callback);
      }
  
      private boolean onWallHistory(View view) {
+@@ -511,7 +536,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
+ 
+     @Subscribe(threadMode = ThreadMode.MAIN)
+     public void onConfigEvent(ConfigEvent event) {
+-        if (event.type() != ConfigEvent.Type.COMMON) return;
++        if (event.type() != ConfigEvent.Type.COMMON || mBinding == null) return;
+         mBinding.vodUrl.setText(VodConfig.getDesc());
+         mBinding.liveUrl.setText(LiveConfig.getDesc());
+         mBinding.wallUrl.setText(WallConfig.getDesc());
+@@ -525,7 +550,8 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
+ 
+     @Override
+     public void onDestroyView() {
+-        super.onDestroyView();
+         EventBus.getDefault().unregister(this);
++        mBinding = null;
++        super.onDestroyView();
+     }
+ }
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingPlayerFragment.java b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingPlayerFragment.java
 index d1ab09ac2315ecf417841e54a9c93f3f55159929..fd7705b587c6ed8b7ceca8a9f0f8c42d24417ca5 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/SettingPlayerFragment.java
@@ -10407,11 +12067,114 @@ index d1ab09ac2315ecf417841e54a9c93f3f55159929..fd7705b587c6ed8b7ceca8a9f0f8c42d
          mBinding.communitySkip.setOnClickListener(this::setCommunitySkip);
          mBinding.ua.setOnClickListener(this::onUa);
      }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/TypeFragment.java b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/TypeFragment.java
+index eaa283902969f32b56667608cebca888ea12444c..a40fa617c6b102f191c709c2d2208d0c12fda412 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/TypeFragment.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/TypeFragment.java
+@@ -145,7 +145,8 @@ public class TypeFragment extends BaseFragment implements CustomScroller.Callbac
+     }
+ 
+     private void getHome() {
+-        if (!isViewReady() || mAdapter == null || mViewModel == null) return;
++        if (!isViewReady() || mAdapter == null || mScroller == null || mViewModel == null) return;
++        mScroller.reset();
+         VodAdapter adapter = mAdapter;
+         adapter.clear(() -> {
+             if (isViewReady() && mAdapter == adapter && mViewModel != null) mViewModel.homeContent();
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/VodFragment.java b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/VodFragment.java
+index 79371ef35ae321ee28cd7e5f1e4871bd95c6fffd..e56cd0691090cea1e32cabfcf53fe2de8814ebc9 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/VodFragment.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/fragment/VodFragment.java
+@@ -1,5 +1,6 @@
+ package com.fongmi.android.tv.ui.fragment;
+ 
++import android.os.Parcelable;
+ import android.text.TextUtils;
+ import android.view.LayoutInflater;
+ import android.view.MenuItem;
+@@ -120,6 +121,7 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
+         showProgress();
+         setTitle();
+         setLogo();
++        if (!VodConfig.get().getSites().isEmpty()) homeContent();
+     }
+ 
+     @Override
+@@ -358,6 +360,7 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
+                 if (mBinding == null) return;
+                 Notify.dismiss();
+                 Notify.show(msg);
++                hideProgress();
+                 showContent();
+             }
+         });
+@@ -461,6 +464,16 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
+             mCurrentPosition = -1;
+         }
+ 
++        @Override
++        @Nullable
++        public Parcelable saveState() {
++            return null;
++        }
++
++        @Override
++        public void restoreState(@Nullable Parcelable state, @Nullable ClassLoader loader) {
++        }
++
+         @Override
+         public void destroyItem(@NonNull ViewGroup container, int position, @NonNull Object object) {
+         }
+diff --git a/app/src/mobile/res/layout/adapter_subtitle_search.xml b/app/src/mobile/res/layout/adapter_subtitle_search.xml
+index 05850a18323c724d1c2bca5019ca9a8a1fde0586..50f102421de872d12a58a07c865e6e304fa7a03f 100644
+--- a/app/src/mobile/res/layout/adapter_subtitle_search.xml
++++ b/app/src/mobile/res/layout/adapter_subtitle_search.xml
+@@ -5,8 +5,6 @@
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:ellipsize="end"
+-    android:focusable="true"
+-    android:focusableInTouchMode="true"
+     android:gravity="start|center_vertical"
+     android:maxLines="3"
+     android:minHeight="64dp"
 diff --git a/app/src/mobile/res/layout/dialog_control.xml b/app/src/mobile/res/layout/dialog_control.xml
-index 3f07cf3b1e22c8d8d1d8f9dbef516ded7c39b06a..9fdf9ad6b7737d4a6753715f98f35140d60157a9 100644
+index 3f07cf3b1e22c8d8d1d8f9dbef516ded7c39b06a..cff8baedaecfaa320aadd004d9c44f372fa7fe37 100644
 --- a/app/src/mobile/res/layout/dialog_control.xml
 +++ b/app/src/mobile/res/layout/dialog_control.xml
-@@ -269,25 +269,7 @@
+@@ -1,12 +1,17 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<androidx.appcompat.widget.LinearLayoutCompat xmlns:android="http://schemas.android.com/apk/res/android"
++<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     xmlns:tools="http://schemas.android.com/tools"
+     android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:orientation="vertical"
+-    android:padding="24dp"
+-    tools:background="@color/white">
++    android:layout_height="wrap_content"
++    android:overScrollMode="never">
++
++    <androidx.appcompat.widget.LinearLayoutCompat
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="vertical"
++        android:padding="24dp"
++        tools:background="@color/white">
+ 
+     <com.google.android.material.textview.MaterialTextView
+         android:layout_width="wrap_content"
+@@ -22,7 +27,7 @@
+         android:layout_marginStart="-12dp"
+         android:layout_marginEnd="-12dp"
+         android:stepSize="0.25"
+-        android:valueFrom="0.5"
++        android:valueFrom="0.25"
+         android:valueTo="5"
+         app:tickVisible="false" />
+ 
+@@ -269,25 +274,7 @@
              android:visibility="gone"
              tools:visibility="visible" />
  
@@ -10437,11 +12200,88 @@ index 3f07cf3b1e22c8d8d1d8f9dbef516ded7c39b06a..9fdf9ad6b7737d4a6753715f98f35140
  
      </androidx.appcompat.widget.LinearLayoutCompat>
  
+@@ -338,4 +325,5 @@
+             android:textSize="14sp" />
+ 
+     </androidx.appcompat.widget.LinearLayoutCompat>
+-</androidx.appcompat.widget.LinearLayoutCompat>
++    </androidx.appcompat.widget.LinearLayoutCompat>
++</androidx.core.widget.NestedScrollView>
+diff --git a/app/src/mobile/res/layout/dialog_subtitle_search.xml b/app/src/mobile/res/layout/dialog_subtitle_search.xml
+index dec9a880b3bfcb513a9107978f685925735ce987..5c438c9ee8c042241722d6ed25c56fcfda5903d9 100644
+--- a/app/src/mobile/res/layout/dialog_subtitle_search.xml
++++ b/app/src/mobile/res/layout/dialog_subtitle_search.xml
+@@ -42,8 +42,6 @@
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+             android:layout_marginStart="8dp"
+-            android:focusable="true"
+-            android:focusableInTouchMode="true"
+             android:minWidth="0dp"
+             android:text="@string/assrt_search" />
+ 
+@@ -80,8 +78,6 @@
+             android:id="@+id/back"
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+-            android:focusable="true"
+-            android:focusableInTouchMode="true"
+             android:text="@string/assrt_back"
+             android:visibility="gone" />
+ 
+@@ -90,8 +86,6 @@
+             android:layout_width="0dp"
+             android:layout_height="wrap_content"
+             android:layout_weight="1"
+-            android:focusable="true"
+-            android:focusableInTouchMode="true"
+             android:text="@string/assrt_previous"
+             android:visibility="gone" />
+ 
+@@ -101,8 +95,6 @@
+             android:layout_height="wrap_content"
+             android:layout_marginStart="8dp"
+             android:layout_weight="1"
+-            android:focusable="true"
+-            android:focusableInTouchMode="true"
+             android:text="@string/assrt_next"
+             android:visibility="gone" />
+ 
+@@ -128,8 +120,6 @@
+         android:layout_marginHorizontal="24dp"
+         android:background="?attr/selectableItemBackground"
+         android:clickable="true"
+-        android:focusable="true"
+-        android:focusableInTouchMode="true"
+         android:minHeight="40dp"
+         android:paddingVertical="8dp"
+         android:text="@string/assrt_source"
+diff --git a/app/src/mobile/res/layout/dialog_track.xml b/app/src/mobile/res/layout/dialog_track.xml
+index d8e8839967f1b87ff814801bf0363f726e430261..bc2be698b9507e837f7334f836bfcd771d39081d 100644
+--- a/app/src/mobile/res/layout/dialog_track.xml
++++ b/app/src/mobile/res/layout/dialog_track.xml
+@@ -57,8 +57,6 @@
+ 
+     <com.google.android.material.button.MaterialButton
+         android:id="@+id/search"
+-        android:focusable="true"
+-        android:focusableInTouchMode="true"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_marginHorizontal="24dp"
 diff --git a/app/src/mobile/res/layout/dialog_update.xml b/app/src/mobile/res/layout/dialog_update.xml
-index a4ab5fc558d218a9f3f8bf85bc29eeb1477e8607..9e7f9e4648d54cf66a9ec59c261f84237b855e46 100644
+index a4ab5fc558d218a9f3f8bf85bc29eeb1477e8607..31137684d622e93623816aa0a02d7b6c5007825e 100644
 --- a/app/src/mobile/res/layout/dialog_update.xml
 +++ b/app/src/mobile/res/layout/dialog_update.xml
-@@ -24,4 +24,14 @@
+@@ -11,6 +11,7 @@
+     <androidx.core.widget.NestedScrollView
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
++        android:layout_weight="1"
+         android:fillViewport="true">
+ 
+         <com.google.android.material.textview.MaterialTextView
+@@ -24,4 +25,14 @@
              tools:text="1. 新增 ffmpeg 音頻軟解\n2. 詳情頁新增分詞快搜\n3. 修復搜尋閃退問題\n4. 設定支援渲染切換" />
  
      </androidx.core.widget.NestedScrollView>
@@ -10458,6 +12298,85 @@ index a4ab5fc558d218a9f3f8bf85bc29eeb1477e8607..9e7f9e4648d54cf66a9ec59c261f8423
 +        android:textSize="14sp"
 +        android:visibility="gone" />
 +</androidx.appcompat.widget.LinearLayoutCompat>
+diff --git a/app/src/mobile/res/layout/fragment_collect.xml b/app/src/mobile/res/layout/fragment_collect.xml
+index e88c202495da84747723b04ad6442a1f024ed83f..ba69a29096af3b3df5eed2ae16871f4a7fcdfe65 100644
+--- a/app/src/mobile/res/layout/fragment_collect.xml
++++ b/app/src/mobile/res/layout/fragment_collect.xml
+@@ -13,38 +13,44 @@
+         app:navigationIconTint="@android:color/white"
+         app:titleTextAppearance="@style/ToolbarTextAppearance" />
+ 
+-    <androidx.appcompat.widget.LinearLayoutCompat
++    <com.fongmi.android.tv.ui.custom.ProgressLayout
++        android:id="@+id/progressLayout"
+         android:layout_width="match_parent"
+-        android:layout_height="match_parent"
+-        android:orientation="horizontal">
++        android:layout_height="match_parent">
+ 
+-        <com.fongmi.android.tv.ui.custom.CustomRecyclerView
+-            android:id="@+id/collect"
+-            android:layout_width="120dp"
+-            android:layout_height="match_parent"
+-            android:layout_marginTop="-8dp"
+-            android:clipChildren="false"
+-            android:clipToPadding="false"
+-            android:overScrollMode="never"
+-            android:paddingStart="8dp"
+-            android:paddingEnd="0dp"
+-            android:paddingBottom="8dp"
+-            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+-            tools:listitem="@layout/adapter_collect" />
+-
+-        <androidx.recyclerview.widget.RecyclerView
+-            android:id="@+id/recycler"
++        <androidx.appcompat.widget.LinearLayoutCompat
+             android:layout_width="match_parent"
+             android:layout_height="match_parent"
+-            android:layout_marginTop="-8dp"
+-            android:clipChildren="false"
+-            android:clipToPadding="false"
+-            android:overScrollMode="never"
+-            android:paddingStart="0dp"
+-            android:paddingEnd="8dp"
+-            android:paddingBottom="8dp"
+-            app:layoutManager="androidx.recyclerview.widget.GridLayoutManager"
+-            tools:listitem="@layout/adapter_search" />
++            android:orientation="horizontal">
++
++            <com.fongmi.android.tv.ui.custom.CustomRecyclerView
++                android:id="@+id/collect"
++                android:layout_width="120dp"
++                android:layout_height="match_parent"
++                android:layout_marginTop="-8dp"
++                android:clipChildren="false"
++                android:clipToPadding="false"
++                android:overScrollMode="never"
++                android:paddingStart="8dp"
++                android:paddingEnd="0dp"
++                android:paddingBottom="8dp"
++                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
++                tools:listitem="@layout/adapter_collect" />
++
++            <androidx.recyclerview.widget.RecyclerView
++                android:id="@+id/recycler"
++                android:layout_width="match_parent"
++                android:layout_height="match_parent"
++                android:layout_marginTop="-8dp"
++                android:clipChildren="false"
++                android:clipToPadding="false"
++                android:overScrollMode="never"
++                android:paddingStart="0dp"
++                android:paddingEnd="8dp"
++                android:paddingBottom="8dp"
++                app:layoutManager="androidx.recyclerview.widget.GridLayoutManager"
++                tools:listitem="@layout/adapter_search" />
+ 
+-    </androidx.appcompat.widget.LinearLayoutCompat>
++        </androidx.appcompat.widget.LinearLayoutCompat>
++    </com.fongmi.android.tv.ui.custom.ProgressLayout>
+ </androidx.appcompat.widget.LinearLayoutCompat>
+\ No newline at end of file
 diff --git a/app/src/mobile/res/layout/fragment_setting.xml b/app/src/mobile/res/layout/fragment_setting.xml
 index 80acd77fdcb10303151164847c798bfa6d31c15e..d9884fda4de39f7f90aae0bfc9ff26ec0d7f0d48 100644
 --- a/app/src/mobile/res/layout/fragment_setting.xml
@@ -10523,6 +12442,47 @@ index afc39706f264315a8d31d6592bcd864475495f11..2eaa7018536ebd435452852376051c86
              <androidx.appcompat.widget.LinearLayoutCompat
                  android:id="@+id/communitySkip"
                  android:layout_width="match_parent"
+diff --git a/app/src/mobile/res/layout/fragment_setting_preload.xml b/app/src/mobile/res/layout/fragment_setting_preload.xml
+index 462104e0fb460cc178aee4ec1bb3a2f5442c6ad3..29b0d0ecdf40ba6de8840b7ec6b1331e532f6fc3 100644
+--- a/app/src/mobile/res/layout/fragment_setting_preload.xml
++++ b/app/src/mobile/res/layout/fragment_setting_preload.xml
+@@ -33,8 +33,11 @@
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+                 android:layout_marginBottom="16dp"
++                android:background="@drawable/shape_item"
+                 android:minHeight="48dp"
+-                android:text="@string/preload_next_episode" />
++                android:text="@string/preload_next_episode"
++                android:textColor="@color/white"
++                android:textSize="16sp" />
+ 
+             <androidx.appcompat.widget.LinearLayoutCompat
+                 android:id="@+id/preloadNextSize"
+diff --git a/app/src/mobile/res/layout/view_control_live.xml b/app/src/mobile/res/layout/view_control_live.xml
+index 35a98d2d84ecf08f56024defccba1edd6cc7ee6d..e374c0b0aa57aa4043eb669502e8012731579aef 100644
+--- a/app/src/mobile/res/layout/view_control_live.xml
++++ b/app/src/mobile/res/layout/view_control_live.xml
+@@ -9,6 +9,8 @@
+         android:id="@+id/top"
+         android:layout_width="match_parent"
+         android:layout_height="?attr/actionBarSize"
++        android:background="@drawable/mobile_scrim_top"
++        android:clickable="true"
+         android:gravity="center_vertical"
+         android:orientation="horizontal"
+         android:paddingStart="4dp"
+@@ -113,7 +115,10 @@
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_alignParentBottom="true"
++        android:background="@drawable/mobile_scrim_bottom"
++        android:clickable="true"
+         android:orientation="vertical"
++        android:paddingTop="8dp"
+         android:paddingBottom="8dp">
+ 
+         <com.google.android.material.textview.MaterialTextView
 diff --git a/app/src/mobile/res/layout/view_control_live_action.xml b/app/src/mobile/res/layout/view_control_live_action.xml
 index 45df1a1b0c3295e7e2daf9626287603377d8da77..ec1d9a765fd36fe50d48aeebd3e6c4354d4f8619 100644
 --- a/app/src/mobile/res/layout/view_control_live_action.xml
@@ -10544,8 +12504,67 @@ index 45df1a1b0c3295e7e2daf9626287603377d8da77..ec1d9a765fd36fe50d48aeebd3e6c435
          <com.google.android.material.textview.MaterialTextView
              android:id="@+id/invert"
              style="@style/Control"
+diff --git a/app/src/mobile/res/layout/view_control_vod.xml b/app/src/mobile/res/layout/view_control_vod.xml
+index 3597be2b533cb284fd3228bba479ff2c9df80e73..a8d61b7ebb2dfcd4909c5f96ad90b0be48c605ce 100644
+--- a/app/src/mobile/res/layout/view_control_vod.xml
++++ b/app/src/mobile/res/layout/view_control_vod.xml
+@@ -10,6 +10,8 @@
+         android:id="@+id/top"
+         android:layout_width="match_parent"
+         android:layout_height="?attr/actionBarSize"
++        android:background="@drawable/mobile_scrim_top"
++        android:clickable="true"
+         android:gravity="center_vertical"
+         android:orientation="horizontal"
+         android:paddingStart="4dp"
+@@ -154,7 +156,10 @@
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_alignParentBottom="true"
++        android:background="@drawable/mobile_scrim_bottom"
++        android:clickable="true"
+         android:orientation="vertical"
++        android:paddingTop="8dp"
+         android:paddingBottom="8dp">
+ 
+         <com.google.android.material.textview.MaterialTextView
+@@ -185,12 +190,30 @@
+             android:textSize="14sp"
+             android:visibility="gone" />
+ 
+-        <androidx.media3.ui.PlayerSeekView
+-            android:id="@+id/seek"
++        <androidx.appcompat.widget.LinearLayoutCompat
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+-            android:paddingStart="16dp"
+-            android:paddingEnd="16dp" />
++            android:gravity="center_vertical"
++            android:orientation="horizontal"
++            android:paddingStart="12dp"
++            android:paddingEnd="4dp">
++
++            <androidx.media3.ui.PlayerSeekView
++                android:id="@+id/seek"
++                android:layout_width="0dp"
++                android:layout_height="wrap_content"
++                android:layout_weight="1" />
++
++            <androidx.appcompat.widget.AppCompatImageView
++                android:id="@+id/fullscreen"
++                android:layout_width="44dp"
++                android:layout_height="44dp"
++                android:background="?attr/selectableItemBackgroundBorderless"
++                android:contentDescription="@string/app_name"
++                android:scaleType="center"
++                android:src="@drawable/exo_ic_fullscreen_enter" />
++
++        </androidx.appcompat.widget.LinearLayoutCompat>
+ 
+         <include
+             android:id="@+id/action"
 diff --git a/app/src/mobile/res/layout/view_control_vod_action.xml b/app/src/mobile/res/layout/view_control_vod_action.xml
-index 5cdb898a03b6c63cb7752a11d33b34c07b2b6811..a7a056a18d573f39e38efc3e8f62d23254b7b865 100644
+index 5cdb898a03b6c63cb7752a11d33b34c07b2b6811..288eaa329ed4e6e476698f820b118eb1c55d6de3 100644
 --- a/app/src/mobile/res/layout/view_control_vod_action.xml
 +++ b/app/src/mobile/res/layout/view_control_vod_action.xml
 @@ -74,16 +74,6 @@
@@ -10565,6 +12584,30 @@ index 5cdb898a03b6c63cb7752a11d33b34c07b2b6811..a7a056a18d573f39e38efc3e8f62d232
          <com.google.android.material.textview.MaterialTextView
              android:id="@+id/opening"
              style="@style/Control"
+@@ -120,5 +110,10 @@
+             style="@style/Control"
+             android:text="@string/detail_episode" />
+ 
++        <com.google.android.material.textview.MaterialTextView
++            android:id="@+id/change"
++            style="@style/Control"
++            android:text="@string/play_change" />
++
+     </androidx.appcompat.widget.LinearLayoutCompat>
+ </HorizontalScrollView>
+diff --git a/app/src/mobile/res/layout/view_widget_vod.xml b/app/src/mobile/res/layout/view_widget_vod.xml
+index 7265b312da6353323660cd24e2acc7c0f48eb643..dd6f1ad74d216b2b88f516a07c193a12a5d0c8ca 100644
+--- a/app/src/mobile/res/layout/view_widget_vod.xml
++++ b/app/src/mobile/res/layout/view_widget_vod.xml
+@@ -10,7 +10,7 @@
+         android:layout_width="wrap_content"
+         android:layout_height="wrap_content"
+         android:layout_gravity="top|center"
+-        android:layout_marginTop="24dp"
++        android:layout_marginTop="52dp"
+         android:background="@drawable/shape_widget"
+         android:gravity="center"
+         android:textColor="@color/white"
 diff --git a/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java b/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java
 index 44efff8f5c7cacb322e64b7d9888e01511502f3d..40b06c469eb05dd8e27108989938d095e6e79f11 100644
 --- a/app/src/test/java/com/fongmi/android/tv/api/DiscoverApiTest.java

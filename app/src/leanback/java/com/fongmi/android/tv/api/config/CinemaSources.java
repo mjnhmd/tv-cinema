@@ -94,7 +94,7 @@ public final class CinemaSources {
     }
 
     public static Config activate(Entry entry) {
-        return Config.find(entry.url(), entry.type()).name(entry.name()).update();
+        return Config.find(entry.url(), entry.type()).name(entry.name());
     }
 
     public static boolean isAdded(Entry entry) {

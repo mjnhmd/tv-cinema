@@ -6,8 +6,11 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
+import android.view.View;
+import android.widget.TextView;
 import androidx.media3.common.C;
 import androidx.media3.common.Player;
 import androidx.media3.ui.PlayerView;
@@ -51,41 +54,105 @@ public final class CinemaMobilePlaybackAndroidTest {
             support.await(() -> view.getPlayer() != null && view.getPlayer().getPlaybackState() == Player.STATE_READY
                     && view.getPlayer().isPlaying() && activity.getPlayerPosition() > 500, "Local video plays");
             Player player = support.read(view::getPlayer);
-            support.main(() -> player.addListener(new Player.Listener() {
-                @Override public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
-                    System.out.println("Cinema mobile playWhenReady=" + playWhenReady + " reason=" + reason
-                            + " finishing=" + activity.isFinishing() + " fullscreen=" + activity.isFullscreenForPlayback());
-                }
-            }));
             support.main(() -> player.setVolume(0));
             assertTrue(support.read(() -> player.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_AUDIO)));
             assertVideo((SurfaceView) support.read(view::getVideoSurfaceView));
+
+            UiDevice device = UiDevice.getInstance(support.instrumentation);
+            View control = support.read(() -> activity.findViewById(R.id.control));
+            View seek = support.read(() -> control.findViewById(R.id.seek));
+            View timeBar = support.read(() -> seek.findViewById(androidx.media3.ui.R.id.exo_progress));
+            TextView durationView = support.read(() -> seek.findViewById(androidx.media3.ui.R.id.exo_duration));
+            TextView positionView = support.read(() -> seek.findViewById(androidx.media3.ui.R.id.exo_position));
+            View fullscreenButton = support.read(() -> control.findViewById(R.id.fullscreen));
+
+            // Tap video surface to open portrait HUD and verify seek bar is visible and bound.
+            int[] vidCoords = screenCenterAndWidth(support.read(() -> activity.findViewById(R.id.video)));
+            device.click(vidCoords[0], vidCoords[1]);
+            try {
+                support.await(() -> control.getVisibility() == View.VISIBLE
+                        && seek.getVisibility() == View.VISIBLE
+                        && timeBar.getVisibility() == View.VISIBLE
+                        && fullscreenButton.getVisibility() == View.VISIBLE
+                        && isValidDuration(durationView.getText().toString()),
+                        "Portrait HUD shows live bound progress bar and fullscreen button");
+            } catch (AssertionError err) {
+                String diag = support.read(() -> "vid=(" + vidCoords[0] + "," + vidCoords[1] + ")"
+                        + " controlVis=" + control.getVisibility()
+                        + " seekVis=" + seek.getVisibility()
+                        + " timeBarVis=" + timeBar.getVisibility()
+                        + " timeBarH=" + timeBar.getHeight()
+                        + " fsVis=" + fullscreenButton.getVisibility()
+                        + " durText=" + durationView.getText()
+                        + " posText=" + positionView.getText()
+                        + " playerDur=" + player.getDuration()
+                        + " isOwner=" + (activity.getPlayerPosition() >= 0));
+                throw new AssertionError(err.getMessage() + " | " + diag, err);
+            }
+            int minBarHeightPx = Math.round(36 * support.read(() -> activity.getResources().getDisplayMetrics().density));
+            assertTrue("DefaultTimeBar must have >=36dp touch height", support.read(timeBar::getHeight) >= minBarHeightPx);
+            assertFalse("Position label must not stay blank", support.read(() -> positionView.getText().toString().trim().isEmpty()));
+            device.waitForIdle(1000);
+            device.takeScreenshot(new File(support.activity.getExternalFilesDir(null), "cinema-mobile-portrait-controls.png"));
+
+            // Real touch scrub on the visible progress bar must seek the player.
+            long duration = support.read(player::getDuration);
+            assertTrue("Fixture must report positive duration", duration >= 20000);
+            if (support.read(control::getVisibility) != View.VISIBLE) {
+                tapCenter(device, support.read(() -> activity.findViewById(R.id.video)));
+                support.await(() -> control.getVisibility() == View.VISIBLE, "Re-show portrait HUD before scrubbing");
+            }
+            int[] barLoc = screenCenterAndWidth(timeBar);
+            int startX = barLoc[2] + Math.round(barLoc[3] * 0.15f);
+            int targetX = barLoc[2] + Math.round(barLoc[3] * 0.65f);
+            device.drag(startX, barLoc[1], targetX, barLoc[1], 18);
+            long minExpected = Math.round(duration * 0.45);
+            support.await(() -> activity.getPlayerPosition() >= minExpected,
+                    "Dragging visible DefaultTimeBar seeks playback forward");
+
+            // Pause and resume via HUD play button.
             support.main(() -> activity.findViewById(R.id.play).performClick());
             support.await(() -> !player.isPlaying(), "Touch pause action pauses playback");
             support.main(() -> activity.findViewById(R.id.play).performClick());
             support.await(player::isPlaying, "Touch play action resumes playback");
-            support.main(() -> activity.onSeekEnd(30000));
-            support.await(() -> activity.getPlayerPosition() >= 28000, "Phone seek advances position");
-            support.main(activity::onDoubleTap);
+
+            // Enter fullscreen via the visible portrait fullscreen button (not just double-tap).
+            if (support.read(control::getVisibility) != View.VISIBLE) {
+                tapCenter(device, support.read(() -> activity.findViewById(R.id.video)));
+                support.await(() -> control.getVisibility() == View.VISIBLE, "Show HUD before tapping fullscreen");
+            }
+            tapCenter(device, fullscreenButton);
             support.await(() -> activity.isFullscreenForPlayback()
                     && activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
                     && activity.findViewById(R.id.video).getWidth() > activity.findViewById(R.id.video).getHeight()
                     && activity.findViewById(R.id.video).getHeight() >= activity.getWindow().getDecorView().getHeight() - 10,
                     "Fullscreen fills the landscape phone display");
             assertVideo((SurfaceView) support.read(view::getVideoSurfaceView));
-            UiDevice device = UiDevice.getInstance(support.instrumentation);
-            device.waitForIdle(3000);
-            device.takeScreenshot(
-                    new File(support.activity.getExternalFilesDir(null), "cinema-mobile-playback.png"));
-            System.out.println("Cinema mobile before Back fullscreen=" + support.read(activity::isFullscreenForPlayback));
-            device.pressBack();
-            device.waitForIdle(1000);
-            if (support.read(activity::isFullscreenForPlayback)) {
-                device.pressBack();
-                device.waitForIdle(1000);
+
+            // Wait past the old 2s auto-rotate sensor timer to ensure fullscreen does not bounce back.
+            SystemClock.sleep(2500);
+            assertTrue("Fullscreen must remain locked without bouncing back", support.read(activity::isFullscreenForPlayback));
+
+            // Show fullscreen HUD, verify seek bar + fullscreen exit + controls, and capture screenshot.
+            if (support.read(control::getVisibility) != View.VISIBLE) {
+                tapCenter(device, support.read(() -> activity.findViewById(R.id.video)));
             }
-            support.await(() -> !activity.isFullscreenForPlayback(), "Back returns to phone detail");
-            assertFalse("Back must keep the phone detail activity open", support.read(activity::isFinishing));
+            support.await(() -> control.getVisibility() == View.VISIBLE
+                    && seek.getVisibility() == View.VISIBLE
+                    && fullscreenButton.getVisibility() == View.VISIBLE
+                    && isValidDuration(durationView.getText().toString()),
+                    "Fullscreen HUD shows bound progress bar and controls");
+            SystemClock.sleep(300);
+            device.takeScreenshot(new File(support.activity.getExternalFilesDir(null), "cinema-mobile-fullscreen-controls.png"));
+
+            // Exit fullscreen via the fullscreen button and confirm detail view stays open & playing.
+            if (support.read(control::getVisibility) != View.VISIBLE) {
+                tapCenter(device, support.read(() -> activity.findViewById(R.id.video)));
+                support.await(() -> control.getVisibility() == View.VISIBLE, "Re-show fullscreen HUD");
+            }
+            tapCenter(device, fullscreenButton);
+            support.await(() -> !activity.isFullscreenForPlayback(), "Fullscreen toggle returns to phone detail");
+            assertFalse("Exiting fullscreen must keep the phone detail activity open", support.read(activity::isFinishing));
             assertSame(player, support.read(view::getPlayer));
             support.await(player::isPlaying, "Video continues after fullscreen exit");
         } finally {
@@ -93,6 +160,27 @@ public final class CinemaMobilePlaybackAndroidTest {
             support.main(() -> { if (activity != null) activity.finish(); });
             support.close();
         }
+    }
+
+    private boolean isValidDuration(String text) {
+        if (text == null) return false;
+        String trimmed = text.trim();
+        return !trimmed.isEmpty() && !"00:00".equals(trimmed) && !"0:00".equals(trimmed) && !"--:--".equals(trimmed);
+    }
+
+    private void tapCenter(UiDevice device, View view) {
+        int[] coords = screenCenterAndWidth(view);
+        device.click(coords[0], coords[1]);
+    }
+
+    private int[] screenCenterAndWidth(View view) {
+        return support.read(() -> {
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            int width = view.getWidth();
+            int height = view.getHeight();
+            return new int[]{loc[0] + width / 2, loc[1] + height / 2, loc[0], width};
+        });
     }
 
     private void assertVideo(SurfaceView surface) throws Exception {

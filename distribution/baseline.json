@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "b71356f4a0a324abe1bfdcf2e4f740fc2d0be84cf88c116e94ee1a0220044fa0",
+  "cinemaPatchSha256": "02e7999014fea209d2fe94e5c4a7ffa647f105f2f3eac050ffab1b24e9da82c8",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d93e4f9239c100166208fc0709dc8308d1c33ed6cabe277a62831cba632e9785",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "5be68fb11ba3b22df1f2804f0da88bc4887a5945b5bea5a6f80836618951a87c"
@@ -141,6 +141,10 @@
     {
       "source": "distribution/overlay/cinema_icon_foreground.xml",
       "target": "app/src/leanback/res/drawable/cinema_icon_foreground.xml"
+    },
+    {
+      "source": "distribution/overlay/cinema_icon_foreground_v26.xml",
+      "target": "app/src/leanback/res/drawable-v26/cinema_icon_foreground.xml"
     },
     {
       "source": "distribution/overlay/cinema_launcher.xml",
@@ -421,6 +425,30 @@
     {
       "source": "distribution/overlay/cinema_icon_foreground.xml",
       "target": "app/src/mobile/res/drawable/cinema_icon_foreground.xml"
+    },
+    {
+      "source": "distribution/overlay/cinema_icon_foreground_v26.xml",
+      "target": "app/src/mobile/res/drawable-v26/cinema_icon_foreground.xml"
+    },
+    {
+      "source": "distribution/overlay/mobile_exo_player_seek_view.xml",
+      "target": "app/src/mobile/res/layout/exo_player_seek_view.xml"
+    },
+    {
+      "source": "distribution/overlay/mobile_scrim_top.xml",
+      "target": "app/src/mobile/res/drawable/mobile_scrim_top.xml"
+    },
+    {
+      "source": "distribution/overlay/mobile_scrim_bottom.xml",
+      "target": "app/src/mobile/res/drawable/mobile_scrim_bottom.xml"
+    },
+    {
+      "source": "distribution/overlay/mobile_view_wall.xml",
+      "target": "app/src/mobile/res/layout/view_wall.xml"
+    },
+    {
+      "source": "distribution/overlay/CinemaMobileFixesTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/bean/CinemaMobileFixesTest.java"
     },
     {
       "source": "distribution/overlay/cinema_launcher.xml",

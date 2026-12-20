@@ -6,6 +6,7 @@ gradle.beforeProject { currentProject ->
             }
             androidDsl.testBuildType = 'debug'
             androidDsl.sourceSets.getByName('androidTest').java.setSrcDirs(['src/cinemaMobileTest/java'])
+            androidDsl.sourceSets.getByName('androidTest').kotlin.setSrcDirs(['src/cinemaMobileTest/java'])
             androidDsl.sourceSets.getByName('androidTest').manifest.srcFile 'src/cinemaMobileTest/AndroidManifest.xml'
         }
     }

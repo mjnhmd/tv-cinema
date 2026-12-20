@@ -40,7 +40,20 @@
 - Reuse the same reviewed source catalog and icon bytes; do not copy the TV-only animation/profile/navigation code into the phone.
 - Cinema wallpaper providers, cache/snapshot handling and Cinema defaults are shared behavior, not TV-only UI, so they are enabled on mobile. Leanback-only pieces stay on TV: cached hero rotation (`CinemaHeroSnapshot`/`DiscoverHeroPresenter`), remote-focused search cards (`CinemaSearchCard`), the natural-width episode grid (`JetStreamEpisodeGrid`) and D-pad motion tuning.
 
+## 2026-12-21 手机端全量修复（0.2.3）
+- **核心问题与根因**：
+  - 进度条缺失与无法拖动：`PlaybackActivity` 在首次播放 `mPlayerCallback.onPrepare()` / `onPlayerRebuild()` 中仅绑定了 `PlayerView` 而未绑定 `getSeekView().setPlayer(mController)`，导致 `PlayerSeekView` 持续停留在 `player == null` 状态（`00:00`、不画滑块、触摸被忽略）。
+  - 手机端控制栏与横竖屏交互：竖屏无可见全屏切换按钮、无顶底渐变压暗遮罩、`DefaultTimeBar` 触控高度过小、横屏自动旋转 2 秒后回弹、手势快进松手后残留重拖、`LiveActivity` 锁屏误弹频道列表、竖屏单集误滑切集、刘海/挖孔屏避让用按位或 `|` 算错且缺失手势区避让。
+  - UI/导航/搜索/稳定性：换主题色 `recreate()` 误清空单例子系统并触发 `VodFragment.PageAdapter` 恢复已释放分片闪退（`Fragment no longer exists for key f0`）；搜索聚合修改原站点对象且多源数量变化不触发 `AsyncListDiffer` 重绑，搜索全程无加载/空态；`CinemaSources.activate()` 失败也污染当前源；亮色壁纸下白字发白；预加载页开关未卡片化；API 24–25 百分比 inset 闪退；扫码/文件管理/弹窗重建空指针。
+- **关键决策**：
+  - 保持 Media3 源码只读，通过 `app/src/mobile/res/layout/exo_player_seek_view.xml` 与 `app/src/mobile/res/layout/view_wall.xml` 手机专属覆盖实现 44dp 琥珀金进度条与壁纸暗化遮罩，零影响 TV 端。
+  - 保留 `SourceAggregator.mergeInto()` 原地语义以兼容既有单测；在 `Vod` 新增 `copy()` 并在 `isSameContent()` 纳入 `getSourceCount()`，`CollectFragment` 聚合与提交时传入浅拷贝。
+  - `distribution/cinema-mobile-test.init.gradle` 同步隔离 AGP 9 `androidTest.kotlin` 源码集，并在 `CinemaMobilePlaybackAndroidTest` 中改为真实点击视频打开控制栏、断言 `PlayerSeekView` 实时时长与触控拖动进度条、点击可见竖屏全屏按钮并截屏复核。
+- **当前状态**：
+  - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `02e7999014fea209d2fe94e5c4a7ffa647f105f2f3eac050ffab1b24e9da82c8`）、`distribution/baseline.json` 与 `distribution/overlay/`。
+  - 已产出本地签名 ARM64 Release APK `build/outputs/cinema-mobile-arm64.apk`（`0.2.3` / `220950726`，75,680,444 字节）并通过离线冷启动冒烟与全套 9 项 API 36 模拟器测试；待小帅确认后推送分支并触发 CI 发布正式 Release。
+
 ## Next steps
-1. Install the matching local APK on the user's phone and verify real subscriptions/playback/gestures.
-2. If requested, authorize Git delivery and public mobile distribution; keep both flavor manifests available.
+1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.3`（TV ARMv7 + 手机 ARM64）。
+2. 在真机安装验证真实第三方片源、直播与手势体验。
 3. Real phone/ARMv7 runtime/public OTA remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.

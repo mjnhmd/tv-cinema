@@ -107,3 +107,25 @@ Verified behaviors:
 - Final mobile source fingerprint: `800edeb54205126c29a2e580978c3a5ca0c5e2c1243f27c414e64fbd5f7460b8`,
   derived from the sorted source hashes in `build/logs/cinema-mobile-final-inputs.sha256`. Branch/HEAD remain
   `fongmi` / `e219421023ca6a3b7b7c1e833ba45c72adcd8637`.
+
+---
+
+## 2026-12-21 Mobile playback & UI overhaul verification (`0.2.3` / `220950726`)
+
+- **Local signed Release APK**: `build/outputs/cinema-mobile-arm64.apk`
+  - Package: `com.mjnhmd.tvcinema`, `minSdk=24`, `abi=arm64-v8a`, `debug=false`, version `0.2.3` (`220950726`, strictly higher than published `0.2.2` code `219394135`).
+  - Size: `75,680,444` bytes; SHA-256: `d3c0ef7b6aac833b7ca14f17588037b54587c6fecc68981f425f9d858a93f2e6`.
+  - Patch SHA-256 (`distribution/cinema.patch`): `02e7999014fea209d2fe94e5c4a7ffa647f105f2f3eac050ffab1b24e9da82c8` (`distribution/cinema-danmaku.patch` untouched).
+- **Build & unit checks**:
+  - `python3 scripts/cinema-prepare.py` & `python3 scripts/cinema-verify-inputs.py`: **PASS**.
+  - `python3 -m unittest discover -s scripts/tests -p 'test_cinema_*.py'`: **PASS** (32 tests).
+  - Focused JVM unit tests (`CinemaMobileFixesTest`, `SourceSelectionTest`, `update.*`, `Cinema*Test`, `PlaybackKeepScreenOnTest`, `VodReviewScoreTest`) on BOTH `:app:testMobileArm64_v8aDebugUnitTest` and `:app:testLeanbackArmeabi_v7aDebugUnitTest`: **PASS** (46s).
+  - Signed mobile Release build (`TV_VERSION_NAME=0.2.3 TV_VERSION_CODE=220950726 bash scripts/cinema-build.sh --mode mobile`): **PASS** (34 stripped `arm64-v8a` libs, `apksigner` + `aapt2` + `cinema-packaging.py` verified).
+- **Controlled API 36 phone emulator (`cinema-mobile-api36-arm64` / `emulator-5556`, stopped after verification; connected physical phone `8KE0220331007465` untouched)**:
+  - `CinemaMobileUiAndroidTest` + `CinemaMobileDiscoveryAndroidTest` + `CinemaMobilePlaybackAndroidTest`: **PASS** (7/7 tests in `28.222s`).
+    - Verified real tap-to-show portrait HUD, live bound `PlayerSeekView` duration (`01:30`), 44dp `DefaultTimeBar` height, real touch drag scrubbing past 45% duration, visible portrait fullscreen button click, 2.5s anti-bounce-back lock, fullscreen HUD controls + safe insets + full-bleed bottom scrim, and fullscreen exit preserving playback.
+    - Verified `SettingPreloadFragment` styled `MaterialSwitch` and `HomeActivity` theme-color recreation preserving `VodConfig` and bottom navigation without `FragmentStatePagerAdapter` crash.
+  - Offline `CinemaMobileWallpaperAndroidTest` (airplane mode enabled): **PASS** (2/2 tests in `2.979s`).
+  - Visual screenshot inspection verified: `cinema-mobile-portrait-controls.png`, `cinema-mobile-fullscreen-controls.png`, `cinema-mobile-settings.png`, `cinema-mobile-preload.png`.
+  - Signed ARM64 Release APK offline smoke (`adb install -r` + `am start -W`): **PASS** (`LaunchState: COLD`, `TotalTime: 1249ms`, zero crash output).
+- **Remaining boundaries (`not_tested`)**: physical phone / real third-party VOD & Live streams / ARMv7 mobile runtime / public GitHub OTA round trip.
