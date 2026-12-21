@@ -31,10 +31,18 @@ public final class CinemaProfile {
             }
             Prefers.put("cinema_classic_experience_v1", true);
         }
+        // One-time migration: enables automatic hero rotation (pauses while focused) for existing Cinema installs.
+        if (!Prefers.getPrefers().contains("cinema_hero_rotation_auto_v1")) {
+            if (Prefers.getBoolean("cinema_profile_initialized")
+                    && BrowseExperienceSettings.getHeroRotationMode() == BrowseExperienceSettings.HERO_ROTATION_MANUAL) {
+                BrowseExperienceSettings.putHeroRotationMode(BrowseExperienceSettings.HERO_ROTATION_FOCUS_PAUSED);
+            }
+            Prefers.put("cinema_hero_rotation_auto_v1", true);
+        }
         if (Prefers.getBoolean("cinema_profile_initialized")) return;
         if (!Prefers.getPrefers().contains("theme_color")) Setting.putThemeColor(Setting.THEME_AMBER_GOLD);
         if (!Prefers.getPrefers().contains("browse_hero_rotation")) {
-            BrowseExperienceSettings.putHeroRotationMode(BrowseExperienceSettings.HERO_ROTATION_MANUAL);
+            BrowseExperienceSettings.putHeroRotationMode(BrowseExperienceSettings.HERO_ROTATION_FOCUS_PAUSED);
         }
         Prefers.put("cinema_profile_initialized", true);
     }

@@ -263,7 +263,7 @@ index abf99095aa8b7de6cc891fddcac94efa709ea0fe..6c80898a2bb30913654af0f8a72fefeb
          if (mpv) assertTrue("MPV native library unavailable", MpvPlayerEngine.isAvailable());
          main(() -> {
 diff --git a/app/src/androidTest/java/com/fongmi/android/tv/ui/DiscoverHeroRotationTest.java b/app/src/androidTest/java/com/fongmi/android/tv/ui/DiscoverHeroRotationTest.java
-index 0ef915989a6529c5b7ef240c6606c32d8d7ce22e..b9c075629052c974ed6ed7df6bb966a86e810655 100644
+index 0ef915989a6529c5b7ef240c6606c32d8d7ce22e..a69d466f2b377371c5e4162b99d074658b4b9481 100644
 --- a/app/src/androidTest/java/com/fongmi/android/tv/ui/DiscoverHeroRotationTest.java
 +++ b/app/src/androidTest/java/com/fongmi/android/tv/ui/DiscoverHeroRotationTest.java
 @@ -61,6 +61,7 @@ import fi.iki.elonen.NanoHTTPD;
@@ -301,25 +301,26 @@ index 0ef915989a6529c5b7ef240c6606c32d8d7ce22e..b9c075629052c974ed6ed7df6bb966a8
                      assertTrue("Restore the exact pre-test preference", editor.commit());
                  }
              });
-@@ -120,6 +126,16 @@ public final class DiscoverHeroRotationTest {
+@@ -120,6 +126,17 @@ public final class DiscoverHeroRotationTest {
          instrumentation.waitForIdleSync();
      }
  
-+    @Test(timeout = 25_000)
-+    public void lightweightModeNeverRotatesEvenInOriginalMode() {
++    @Test(timeout = 35_000)
++    public void lightweightModeStillAutoRotatesAndRespectsFocusPause() {
 +        assertTrue(Prefers.getPrefers().edit().putBoolean(LIGHTWEIGHT_KEY, true).commit());
-+        mount(BrowseExperienceSettings.HERO_ROTATION_ORIGINAL, normalItems());
-+        main(() -> assertTrue(other.requestFocus()));
-+        assertTitleStays("First film", FULL_ROTATION_WAIT);
++        mount(BrowseExperienceSettings.HERO_ROTATION_FOCUS_PAUSED, normalItems());
 +        main(() -> assertTrue(holder.view.requestFocus()));
-+        keyAndClick(KeyEvent.KEYCODE_DPAD_RIGHT, "Second film");
++        assertTitleStays("First film", FULL_ROTATION_WAIT);
++        main(() -> assertTrue(other.requestFocus()));
++        await(() -> "Second film".contentEquals(title.getText()), "automatic rotation under lightweight profile");
++        clickAndExpect("Second film");
 +    }
 +
      @Test(timeout = 25_000)
      public void originalModeStillRotatesWhileTheHeroHasFocus() {
          mount(BrowseExperienceSettings.HERO_ROTATION_ORIGINAL, normalItems());
 diff --git a/app/src/androidTest/java/com/fongmi/android/tv/ui/HomeBackgroundBlendAndroidTest.java b/app/src/androidTest/java/com/fongmi/android/tv/ui/HomeBackgroundBlendAndroidTest.java
-index e42ec89da0b9a01b4efba1100288bb77970b05db..b7ae870b839c2a1f41c735e7eb0ada3713482240 100644
+index e42ec89da0b9a01b4efba1100288bb77970b05db..4eb51c20c29b3e1891d1c066b3c5a2922d45bba3 100644
 --- a/app/src/androidTest/java/com/fongmi/android/tv/ui/HomeBackgroundBlendAndroidTest.java
 +++ b/app/src/androidTest/java/com/fongmi/android/tv/ui/HomeBackgroundBlendAndroidTest.java
 @@ -6,6 +6,7 @@ import android.content.Intent;
@@ -330,7 +331,7 @@ index e42ec89da0b9a01b4efba1100288bb77970b05db..b7ae870b839c2a1f41c735e7eb0ada37
  import android.util.Log;
  import android.os.SystemClock;
  import android.view.ContextThemeWrapper;
-@@ -124,6 +125,20 @@ public final class HomeBackgroundBlendAndroidTest {
+@@ -124,6 +125,21 @@ public final class HomeBackgroundBlendAndroidTest {
              assertFalse("Title and summary are not masked", inArtwork(copy));
              assertFalse("Action is not masked", inArtwork(action));
              assertFalse("Indicator is not masked", inArtwork(indicator));
@@ -339,30 +340,31 @@ index e42ec89da0b9a01b4efba1100288bb77970b05db..b7ae870b839c2a1f41c735e7eb0ada37
 +                Rect titleRect = new Rect();
 +                Rect actionRect = new Rect();
 +                main(() -> {
-+                    assertEquals("Discover hero uses shipping 184dp height", dp(184), hero.getHeight());
++                    assertEquals("Discover hero uses shipping 392dp height", dp(392), hero.getHeight());
 +                    titleView.getDrawingRect(titleRect);
 +                    hero.offsetDescendantRectToMyCoords(titleView, titleRect);
 +                    action.getDrawingRect(actionRect);
 +                    hero.offsetDescendantRectToMyCoords(action, actionRect);
 +                });
-+                assertTrue("Title fits within 184dp hero", titleRect.top >= 0 && titleRect.bottom <= hero.getHeight());
-+                assertTrue("Action fits within 184dp hero", actionRect.top >= titleRect.bottom && actionRect.bottom <= hero.getHeight());
++                assertTrue("Title sits clear of the transparent top bar inside 392dp hero",
++                        titleRect.top >= dp(72) && titleRect.bottom <= hero.getHeight());
++                assertTrue("Action fits within 392dp hero", actionRect.top >= titleRect.bottom && actionRect.bottom <= hero.getHeight());
 +            }
              int[] point = value(() -> {
                  int[] location = new int[2];
                  int[] origin = new int[2];
-@@ -211,7 +226,9 @@ public final class HomeBackgroundBlendAndroidTest {
+@@ -211,7 +227,9 @@ public final class HomeBackgroundBlendAndroidTest {
                  ((TextView) hero.findViewById(R.id.source)).setText("TMDB 编辑推荐");
                  ((TextView) hero.findViewById(R.id.content)).setText("图片自然融入背景，文字与操作保持清晰。");
              }
 -            root.addView(hero, new FrameLayout.LayoutParams(-1, dp(layout == R.layout.adapter_discover_hero ? 392 : 320)));
 +            ViewGroup.LayoutParams lp = hero.getLayoutParams();
-+            int height = (lp != null && lp.height > 0) ? lp.height : dp(layout == R.layout.adapter_discover_hero ? 184 : 320);
++            int height = (lp != null && lp.height > 0) ? lp.height : dp(layout == R.layout.adapter_discover_hero ? 392 : 320);
 +            root.addView(hero, new FrameLayout.LayoutParams(-1, height));
              activity.setContentView(root);
              Log.i("HomeBackgroundBlend", "Content attached");
          });
-@@ -230,7 +247,8 @@ public final class HomeBackgroundBlendAndroidTest {
+@@ -230,7 +248,8 @@ public final class HomeBackgroundBlendAndroidTest {
                  assertNear(frame.getPixel(x, bottom + 4), frame.getPixel(x, bottom - 1), 1);
              }
              int x = frame.getWidth() - 4;
@@ -406,8 +408,126 @@ index ccc1d090bf4b9ed1f59d40b84a2008d57fc2d3d6..860c6cbea3136a7ed64a67b4a139ce15
  
              <meta-data
                  android:name="android.app.searchable"
+diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/DiscoverActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/DiscoverActivity.java
+index f6112e1a2dc4236c90bfc8183d1a7cce2755eb75..0e3fee95ef153a88ee06fd01d9c268a4b4befae5 100644
+--- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/DiscoverActivity.java
++++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/DiscoverActivity.java
+@@ -7,12 +7,16 @@ import android.os.Bundle;
+ import android.view.KeyEvent;
+ import android.view.View;
+ import android.view.ViewGroup;
++import android.view.ViewTreeObserver;
+ 
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import androidx.leanback.widget.ArrayObjectAdapter;
+ import androidx.leanback.widget.FocusHighlight;
+ import androidx.leanback.widget.HorizontalGridView;
+ import androidx.leanback.widget.ItemBridgeAdapter;
+ import androidx.leanback.widget.ListRow;
++import androidx.leanback.widget.OnChildViewHolderSelectedListener;
+ import androidx.lifecycle.Lifecycle;
+ import androidx.recyclerview.widget.RecyclerView;
+ import androidx.viewbinding.ViewBinding;
+@@ -49,6 +53,7 @@ import com.fongmi.android.tv.ui.base.BaseActivity;
+ import com.fongmi.android.tv.ui.custom.CustomRowPresenter;
+ import com.fongmi.android.tv.ui.custom.CustomScroller;
+ import com.fongmi.android.tv.ui.custom.CustomSelector;
++import com.fongmi.android.tv.ui.custom.JetStreamAnimator;
+ import com.fongmi.android.tv.ui.custom.JetStreamEmptyStateView;
+ import com.fongmi.android.tv.ui.custom.TouchFocus;
+ import com.fongmi.android.tv.ui.home.PosterHomeCatalog;
+@@ -135,6 +140,8 @@ public class DiscoverActivity extends BaseActivity implements VodPresenter.OnCli
+     private boolean filtersOnly;
+     private boolean queryError;
+     private boolean initialFilterFocus;
++    private boolean topBarVisible = true;
++    private ViewTreeObserver.OnGlobalFocusChangeListener topBarFocusListener;
+ 
+     public static void start(Activity activity) {
+         activity.startActivity(new Intent(activity, DiscoverActivity.class));
+@@ -181,15 +188,28 @@ public class DiscoverActivity extends BaseActivity implements VodPresenter.OnCli
+             updateFilterPanel();
+             featureFinished = true;
+             mBinding.pageTitle.setVisibility(View.VISIBLE);
++            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) mBinding.filterShortcut.getLayoutParams();
++            lp.topMargin = ResUtil.dp2px(8);
++            mBinding.filterShortcut.setLayoutParams(lp);
++            applyRecyclerTopPadding(ResUtil.dp2px(108));
++            mBinding.topBar.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
++                int height = bottom - top;
++                if (v.getVisibility() == View.VISIBLE && height > 0) applyRecyclerTopPadding(height);
++            });
+             TouchFocus.bind(mBinding.filterShortcut);
+             mBinding.progressLayout.showContent();
+             if (!douban) loadGenres(mediaType);
+         } else {
++            applyRecyclerTopPadding(0);
+             buildStablePage();
+             loadFeatured();
+             loadRex();
+         }
+         mBinding.filterShortcut.setOnClickListener(view -> focusFilters());
++        topBarFocusListener = (previous, focused) -> {
++            if (!isInactive()) updateTopBarVisibility(mBinding.recycler.getSelectedPosition());
++        };
++        mBinding.recycler.getViewTreeObserver().addOnGlobalFocusChangeListener(topBarFocusListener);
+         refreshResults(true);
+     }
+ 
+@@ -210,10 +230,40 @@ public class DiscoverActivity extends BaseActivity implements VodPresenter.OnCli
+         mBinding.recycler.setItemAnimator(null);
+         mBinding.recycler.setVerticalSpacing(ResUtil.dp2px(16));
+         mBinding.recycler.setOnKeyInterceptListener(this::interceptFocusBoundary);
++        mBinding.recycler.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
++            @Override
++            public void onChildViewHolderSelected(@NonNull RecyclerView parent, @Nullable RecyclerView.ViewHolder child, int position, int subposition) {
++                updateTopBarVisibility(position);
++            }
++        });
+         mBinding.recycler.addOnScrollListener(scroller = new CustomScroller(this));
+         mBinding.progressLayout.showProgress();
+     }
+ 
++    private void applyRecyclerTopPadding(int top) {
++        if (mBinding.recycler.getPaddingTop() != top) {
++            mBinding.recycler.setPadding(0, top, 0, ResUtil.dp2px(48));
++        }
++    }
++
++    private void updateTopBarVisibility(int position) {
++        int topPosition = filtersOnly ? 0 : findNavigablePosition(-1, 1);
++        boolean atTop = topPosition == RecyclerView.NO_POSITION || position <= topPosition;
++        setTopBarVisible(atTop || mBinding.topBar.hasFocus());
++    }
++
++    private void setTopBarVisible(boolean visible) {
++        if (topBarVisible == visible) {
++            if (visible && mBinding.topBar.getVisibility() != View.VISIBLE) {
++                JetStreamAnimator.show(mBinding.topBar, 0, -16, JetStreamAnimator.FOCUS_DURATION);
++            }
++            return;
++        }
++        topBarVisible = visible;
++        if (visible) JetStreamAnimator.show(mBinding.topBar, 0, -16, JetStreamAnimator.FOCUS_DURATION);
++        else JetStreamAnimator.hide(mBinding.topBar, 0, -16, View.GONE, JetStreamAnimator.FOCUS_DURATION);
++    }
++
+     private void buildStablePage() {
+         mAdapter.add(hero);
+         addLandscapeSection(R.string.discover_today_trending, DiscoverApi.Row.TMDB_DAY);
+@@ -1020,6 +1070,9 @@ public class DiscoverActivity extends BaseActivity implements VodPresenter.OnCli
+         destroyed = true;
+         DiscoverApi.cancel(requestTag);
+         DiscoverApi.cancel(queryTag);
++        if (topBarFocusListener != null && mBinding.recycler.getViewTreeObserver().isAlive()) {
++            mBinding.recycler.getViewTreeObserver().removeOnGlobalFocusChangeListener(topBarFocusListener);
++        }
+         if (scroller != null) mBinding.recycler.removeOnScrollListener(scroller);
+         super.onDestroy();
+     }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
-index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7ee2e2bb00 100644
+index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..68920d405c9554f5aefcf839e098b469919c4e28 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/activity/HomeActivity.java
 @@ -33,6 +33,7 @@ import com.fongmi.android.tv.Product;
@@ -459,17 +579,16 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
          setRecyclerView();
          setNavigationView();
          setViewModel();
-@@ -223,7 +228,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -223,7 +228,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
                      Object row = mAdapter.get(position);
                      // Keep scaled cards below the viewport edge; the hero and empty state
                      // retain their own established alignment and toolbar inset.
 -                    int inset = row instanceof FeaturedVodRow || (mPosterHome != null && mPosterHome.isHero(row)) ? 0
-+                    int inset = row instanceof FeaturedVodRow ? 0
-+                            : (mPosterHome != null && mPosterHome.isHero(row)) ? ResUtil.dp2px(72)
++                    int inset = (row instanceof FeaturedVodRow || (mPosterHome != null && mPosterHome.isHero(row))) ? 0
                              : row instanceof EmptyHome ? ResUtil.dp2px(80)
                              : Math.max(mBinding.recycler.getPaddingTop(), ResUtil.dp2px(16));
                      mBinding.recycler.setWindowAlignmentOffset(inset);
-@@ -275,7 +281,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -275,7 +280,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
          selector.addPresenter(EmptyHome.class, new EmptyHomePresenter());
          selector.addPresenter(Vod.class, new VodPresenter(this, Style.list()));
          selector.addPresenter(ListRow.class, new CustomRowPresenter(HOME_HORIZONTAL_SPACING, FocusHighlight.ZOOM_FACTOR_NONE, HorizontalGridView.FOCUS_SCROLL_ITEM, HOME_HORIZONTAL_PADDING), VodPresenter.class);
@@ -478,7 +597,7 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
          if (mPosterHome != null) mPosterHome.register(selector);
          mBinding.recycler.setAdapter(new ItemBridgeAdapter(mAdapter = new ArrayObjectAdapter(selector)));
          mBinding.recycler.setVerticalSpacing(ResUtil.dp2px(16));
-@@ -338,6 +344,12 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -338,6 +343,12 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      }
  
      private void initConfig() {
@@ -491,16 +610,7 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
          VodConfig.get().init().load(getCallback());
          LiveConfig.get().init().load();
          WallConfig.get().init();
-@@ -771,7 +783,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
-     }
- 
-     private void updateHomeContentInsets(boolean hasFeatured) {
--        int top = hasFeatured ? 0 : ResUtil.dp2px(80);
-+        int top = (hasFeatured && mPosterHome == null) ? 0 : ResUtil.dp2px(hasFeatured ? 72 : 80);
-         mBinding.recycler.setPadding(0, top, 0, ResUtil.dp2px(48));
-         // Leanback's focus alignment must respect the same toolbar inset as layout.
-         if (!mTouchBrowsing) mBinding.recycler.setWindowAlignmentOffset(top);
-@@ -819,7 +831,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -819,7 +830,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      }
  
      private int[] getHistorySpec() {
@@ -510,7 +620,7 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
      }
  
      private int[] getHomeSpec(Style style) {
-@@ -832,12 +845,13 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -832,12 +844,13 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      private void setFunc() {
          List<JetStreamHomeNavView.NavItem> items = new ArrayList<>();
          items.add(new JetStreamHomeNavView.NavItem(String.valueOf(R.string.home_tab_home), getString(R.string.home_tab_home), R.drawable.ic_home_vod));
@@ -525,7 +635,7 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
          mBinding.nav.setItems(items);
          mBinding.nav.setSelectedKey(String.valueOf(R.string.home_tab_home));
      }
-@@ -1047,6 +1061,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -1047,6 +1060,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      @Override
      public void onItemClick(Vod item, View poster) {
          if (!isCurrentSourceItem(item)) return;
@@ -533,7 +643,7 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
          if (item.isAction()) {
              mActionSourceRequest = mHomeSource.getRequest();
              mViewModel.action(getHome().getKey(), item.getAction());
-@@ -1071,6 +1086,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -1071,6 +1085,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      @Override
      public void onItemClick(History item) {
          if (item.getCid() != VodConfig.getCid()) return;
@@ -541,7 +651,7 @@ index f5a4d6d3cfc02d68e6b981892a16374ae5288a7e..554b924ad0dfd4b1212563c066bd9d7e
          LibraryNavigation.history(this, item);
      }
  
-@@ -1307,7 +1323,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
+@@ -1307,7 +1322,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
      @Override
      protected void onResume() {
          super.onResume();
@@ -5044,7 +5154,7 @@ index ea7b2dfdbcf8c6d895be0d7e7fc9a46a417cbbec..425d2d1fda1c38077c5ae3449074de57
 +    }
  }
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/home/PosterHomeController.java b/app/src/leanback/java/com/fongmi/android/tv/ui/home/PosterHomeController.java
-index c8110e8036e5c5ede09d3f5193bac4184929e074..3d52e8abee4b0d1d537d00e9da412ad0f22e54a2 100644
+index c8110e8036e5c5ede09d3f5193bac4184929e074..1fed9591821a0aae5eeddac36f55f63c524c9790 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/home/PosterHomeController.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/home/PosterHomeController.java
 @@ -90,6 +90,7 @@ public final class PosterHomeController implements VodPresenter.OnClickListener
@@ -5134,17 +5244,8 @@ index c8110e8036e5c5ede09d3f5193bac4184929e074..3d52e8abee4b0d1d537d00e9da412ad0
      private int compactShelfEnd() {
          int spotlight = page.indexOf(rexSpotlightRow);
          return spotlight >= 0 ? spotlight : page.indexOf(source);
-@@ -553,7 +580,7 @@ public final class PosterHomeController implements VodPresenter.OnClickListener
-         @Override
-         public void onBindViewHolder(@NonNull ViewHolder holder, Object row) {
-             delegate.onBindViewHolder(holder, hero.value);
--            collapse(holder.view, hero.value.isEmpty(), ResUtil.dp2px(392));
-+            collapse(holder.view, hero.value.isEmpty(), ResUtil.dp2px(184));
-         }
- 
-         @Override
 diff --git a/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/DiscoverHeroPresenter.java b/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/DiscoverHeroPresenter.java
-index 67ea4e037a75f020d594e57881ab042c2e18a1fc..4ed25edf238a44f93c477ba11dbb2285d46f8901 100644
+index 67ea4e037a75f020d594e57881ab042c2e18a1fc..b031d06d8baf9dded93e1b67b99b32a78dcfc374 100644
 --- a/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/DiscoverHeroPresenter.java
 +++ b/app/src/leanback/java/com/fongmi/android/tv/ui/presenter/DiscoverHeroPresenter.java
 @@ -75,6 +75,8 @@ public final class DiscoverHeroPresenter extends Presenter {
@@ -5182,36 +5283,15 @@ index 67ea4e037a75f020d594e57881ab042c2e18a1fc..4ed25edf238a44f93c477ba11dbb2285
              this.windowFocusListener = hasFocus -> {
                  if (hasFocus) publishArtwork(displayedArtwork);
                  schedule();
-@@ -160,14 +165,16 @@ public final class DiscoverHeroPresenter extends Presenter {
-             index = Math.floorMod(position, items.size());
-             Vod item = current();
-             if (item == null) return;
-+            boolean shouldAnimate = animate && !com.fongmi.android.tv.utils.CinemaProfile.isLightweight();
-             // Commit the visible name and click destination in one UI operation. A delayed fade-out
-             // callback used to leave the previous title clickable as the newly selected film.
-             binding.details.animate().cancel();
-             bindText(item);
--            binding.details.setAlpha(animate ? 0.7f : 1f);
--            if (animate) binding.details.animate().alpha(1f).setDuration(TEXT_FADE).start();
-+            binding.details.setAlpha(shouldAnimate ? 0.7f : 1f);
-+            if (shouldAnimate) binding.details.animate().alpha(1f).setDuration(TEXT_FADE).start();
+@@ -168,6 +173,7 @@ public final class DiscoverHeroPresenter extends Presenter {
+             if (animate) binding.details.animate().alpha(1f).setDuration(TEXT_FADE).start();
              updateIndicator();
--            showArtwork(item, animate);
-+            showArtwork(item, shouldAnimate);
+             showArtwork(item, animate);
 +            prefetchSoon();
          }
  
          private void showArtwork(Vod item, boolean animate) {
-@@ -223,7 +230,7 @@ public final class DiscoverHeroPresenter extends Presenter {
-             front = next;
-             displayedArtwork = artwork;
-             next.setVisibility(View.VISIBLE);
--            if (animate && old.getDrawable() != null) {
-+            if (animate && !com.fongmi.android.tv.utils.CinemaProfile.isLightweight() && old.getDrawable() != null) {
-                 next.animate().alpha(1f).setDuration(IMAGE_FADE).start();
-                 old.animate().alpha(0f).setDuration(IMAGE_FADE).withEndAction(() -> {
-                     if (generation == artworkGeneration && old != front) old.setVisibility(View.GONE);
-@@ -237,6 +244,8 @@ public final class DiscoverHeroPresenter extends Presenter {
+@@ -237,6 +243,8 @@ public final class DiscoverHeroPresenter extends Presenter {
          }
  
          private void cancelPendingArtwork() {
@@ -5220,15 +5300,7 @@ index 67ea4e037a75f020d594e57881ab042c2e18a1fc..4ed25edf238a44f93c477ba11dbb2285
              artworkGeneration++;
              binding.imageA.animate().withEndAction(null).cancel();
              binding.imageB.animate().withEndAction(null).cancel();
-@@ -326,6 +335,7 @@ public final class DiscoverHeroPresenter extends Presenter {
-         }
- 
-         private boolean canRotate() {
-+            if (com.fongmi.android.tv.utils.CinemaProfile.isLightweight()) return false;
-             if (!attached || items.size() < 2 || !binding.getRoot().isAttachedToWindow()
-                     || !binding.getRoot().isShown() || !binding.getRoot().hasWindowFocus()) return false;
-             int mode = com.fongmi.android.tv.setting.ExperienceSettings.heroRotationMode();
-@@ -338,6 +348,103 @@ public final class DiscoverHeroPresenter extends Presenter {
+@@ -338,6 +346,99 @@ public final class DiscoverHeroPresenter extends Presenter {
              if (canRotate()) handler.postDelayed(rotate, AUTO_DELAY);
          }
  
@@ -5305,12 +5377,8 @@ index 67ea4e037a75f020d594e57881ab042c2e18a1fc..4ed25edf238a44f93c477ba11dbb2285
 +            index = position;
 +            binding.details.animate().cancel();
 +            bindText(item);
-+            if (com.fongmi.android.tv.utils.CinemaProfile.isLightweight()) {
-+                binding.details.setAlpha(1f);
-+            } else {
-+                binding.details.setAlpha(0.7f);
-+                binding.details.animate().alpha(1f).setDuration(TEXT_FADE).start();
-+            }
++            binding.details.setAlpha(0.7f);
++            binding.details.animate().alpha(1f).setDuration(TEXT_FADE).start();
 +            updateIndicator();
 +        }
 +
@@ -5332,7 +5400,7 @@ index 67ea4e037a75f020d594e57881ab042c2e18a1fc..4ed25edf238a44f93c477ba11dbb2285
          private void restart() {
              stop();
              schedule();
-@@ -345,6 +452,7 @@ public final class DiscoverHeroPresenter extends Presenter {
+@@ -345,6 +446,7 @@ public final class DiscoverHeroPresenter extends Presenter {
  
          private void stop() {
              handler.removeCallbacks(rotate);
@@ -5912,35 +5980,73 @@ index 1c981986eeb7ef16ee254a02e4fbf6a9f5a33263..ea1f1277fbeb361cd1e3dabae3542bec
          <include android:id="@+id/results" layout="@layout/view_search_results"
              android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
      </LinearLayout>
-diff --git a/app/src/leanback/res/layout/activity_home.xml b/app/src/leanback/res/layout/activity_home.xml
-index 56f8ca6338b27b2bd9ab4659eeefec5579f9a07c..c7eb010894ea9dc91b2c8c444a0999f6e461fbcb 100644
---- a/app/src/leanback/res/layout/activity_home.xml
-+++ b/app/src/leanback/res/layout/activity_home.xml
-@@ -18,8 +18,8 @@
-             android:layout_width="match_parent"
-             android:layout_height="match_parent"
-             android:nextFocusUp="@id/nav"
--            android:paddingTop="80dp"
--            android:paddingBottom="48dp"
-+            android:paddingTop="72dp"
-+            android:paddingBottom="36dp"
-             app:focusOutEnd="true"
-             app:focusOutFront="true" />
-     </com.fongmi.android.tv.ui.custom.JetStreamPageProgressLayout>
-@@ -27,10 +27,10 @@
-     <com.fongmi.android.tv.ui.custom.JetStreamPageContentLayout
-         android:id="@+id/toolbar"
+diff --git a/app/src/leanback/res/layout/activity_discover.xml b/app/src/leanback/res/layout/activity_discover.xml
+index c5c528fa4e9139f7aacc9d7c25c6637cb1a2b6fb..52ecb6ebf2fedb352db2ec3ed4602878bdc2805c 100644
+--- a/app/src/leanback/res/layout/activity_discover.xml
++++ b/app/src/leanback/res/layout/activity_discover.xml
+@@ -8,12 +8,28 @@
          android:layout_width="match_parent"
--        android:layout_height="64dp"
--        android:layout_marginStart="48dp"
-+        android:layout_height="60dp"
-+        android:layout_marginStart="36dp"
-         android:layout_marginTop="8dp"
--        android:layout_marginEnd="48dp"
-+        android:layout_marginEnd="36dp"
-         android:gravity="center_vertical"
-         android:orientation="horizontal">
+         android:layout_height="match_parent" />
  
++    <com.fongmi.android.tv.ui.custom.JetStreamPageProgressLayout
++        android:id="@+id/progressLayout"
++        android:layout_width="match_parent"
++        android:layout_height="match_parent">
++
++        <com.fongmi.android.tv.ui.custom.JetStreamVerticalGridView
++            android:id="@+id/recycler"
++            android:layout_width="match_parent"
++            android:layout_height="match_parent"
++            android:nextFocusUp="@id/filterShortcut"
++            android:paddingBottom="48dp"
++            app:focusOutEnd="true"
++            app:focusOutFront="true" />
++
++    </com.fongmi.android.tv.ui.custom.JetStreamPageProgressLayout>
++
+     <com.fongmi.android.tv.ui.custom.JetStreamPageContentLayout
++        android:id="@+id/topBar"
+         android:layout_width="match_parent"
+-        android:layout_height="match_parent"
++        android:layout_height="wrap_content"
+         android:orientation="vertical"
+-        android:paddingTop="0dp"
+-        android:paddingBottom="40dp">
++        android:paddingTop="0dp">
+ 
+         <com.fongmi.android.tv.ui.custom.JetStreamSectionHeaderView
+             android:id="@+id/pageTitle"
+@@ -30,28 +46,13 @@
+             android:layout_width="wrap_content"
+             android:layout_height="42dp"
+             android:layout_gravity="end"
+-            android:layout_marginTop="8dp"
++            android:layout_marginTop="16dp"
+             android:layout_marginEnd="48dp"
+             android:layout_marginBottom="8dp"
+             android:clickable="true"
+             android:focusable="true"
+             android:focusableInTouchMode="true"
++            android:nextFocusDown="@id/recycler"
+             android:text="@string/poster_wall_filters" />
+-
+-        <com.fongmi.android.tv.ui.custom.JetStreamPageProgressLayout
+-            android:id="@+id/progressLayout"
+-            android:layout_width="match_parent"
+-            android:layout_height="0dp"
+-            android:layout_weight="1">
+-
+-            <com.fongmi.android.tv.ui.custom.JetStreamVerticalGridView
+-                android:id="@+id/recycler"
+-                android:layout_width="match_parent"
+-                android:layout_height="match_parent"
+-                android:paddingBottom="48dp"
+-                app:focusOutEnd="true"
+-                app:focusOutFront="true" />
+-
+-        </com.fongmi.android.tv.ui.custom.JetStreamPageProgressLayout>
+     </com.fongmi.android.tv.ui.custom.JetStreamPageContentLayout>
+ </com.fongmi.android.tv.ui.custom.JetStreamPageRootLayout>
 diff --git a/app/src/leanback/res/layout/activity_my.xml b/app/src/leanback/res/layout/activity_my.xml
 index d28e5a0bae5ded4d78fe81f4fda72dd286b3f814..784aa678ecac70bfb2399f321faf0c35a9d76029 100644
 --- a/app/src/leanback/res/layout/activity_my.xml
@@ -6356,132 +6462,6 @@ index 8e6aa3231acea48589159bc8c9b5323c1e44b050..7d42bfb5f59b88f301baf1a7825ef34b
 +        </LinearLayout>
      </com.fongmi.android.tv.ui.custom.ProgressLayout>
  </FrameLayout>
-diff --git a/app/src/leanback/res/layout/adapter_discover_hero.xml b/app/src/leanback/res/layout/adapter_discover_hero.xml
-index ece5ffc890b23646d70c9256cc6291ee5fbf6900..f685119c383e99e6b95445af5a2af4993d99970c 100644
---- a/app/src/leanback/res/layout/adapter_discover_hero.xml
-+++ b/app/src/leanback/res/layout/adapter_discover_hero.xml
-@@ -2,7 +2,7 @@
- <com.fongmi.android.tv.ui.custom.JetStreamDiscoverImmersiveHeroLayout xmlns:android="http://schemas.android.com/apk/res/android"
-     xmlns:tools="http://schemas.android.com/tools"
-     android:layout_width="match_parent"
--    android:layout_height="392dp"
-+    android:layout_height="184dp"
-     android:focusable="true"
-     android:focusableInTouchMode="true">
- 
-@@ -34,13 +34,14 @@
- 
-     <LinearLayout
-         android:id="@+id/details"
--        android:layout_width="540dp"
-+        android:layout_width="480dp"
-         android:layout_height="match_parent"
--        android:gravity="bottom"
-+        android:gravity="center_vertical"
-         android:orientation="vertical"
--        android:paddingStart="48dp"
-+        android:paddingStart="36dp"
-+        android:paddingTop="12dp"
-         android:paddingEnd="24dp"
--        android:paddingBottom="32dp"
-+        android:paddingBottom="14dp"
-         android:visibility="invisible"
-         tools:visibility="visible">
- 
-@@ -48,16 +49,17 @@
-             android:id="@+id/source"
-             android:layout_width="wrap_content"
-             android:layout_height="wrap_content"
-+            android:textSize="12sp"
-             tools:text="TMDB · 今日趋势" />
- 
-         <com.fongmi.android.tv.ui.custom.JetStreamHeroTitleTextView
-             android:id="@+id/name"
-             android:layout_width="match_parent"
-             android:layout_height="wrap_content"
--            android:layout_marginTop="8dp"
-+            android:layout_marginTop="4dp"
-             android:ellipsize="end"
--            android:maxLines="2"
--            android:textSize="38sp"
-+            android:maxLines="1"
-+            android:textSize="26sp"
-             android:textStyle="bold"
-             tools:text="电影主视觉标题" />
- 
-@@ -65,42 +67,43 @@
-             android:id="@+id/meta"
-             android:layout_width="match_parent"
-             android:layout_height="wrap_content"
--            android:layout_marginTop="10dp"
-+            android:layout_marginTop="4dp"
-             android:ellipsize="end"
-             android:maxLines="1"
-+            android:textSize="13sp"
-             tools:text="2026  ·  8.7分  ·  电影" />
- 
-         <com.fongmi.android.tv.ui.custom.JetStreamBodyTextView
-             android:id="@+id/content"
-             android:layout_width="match_parent"
-             android:layout_height="wrap_content"
--            android:layout_marginTop="14dp"
-+            android:layout_marginTop="6dp"
-             android:ellipsize="end"
--            android:lineSpacingExtra="2dp"
--            android:maxLines="2"
--            android:textSize="14sp"
--            tools:text="沉浸式主视觉会展示影片简介，并在内容轮播时自然过渡。" />
-+            android:maxLines="1"
-+            android:textSize="13sp"
-+            tools:text="精选推荐静态横幅，左右手动切换，快速查看影片简介。" />
- 
-         <com.fongmi.android.tv.ui.custom.JetStreamHeroActionLayout
-             android:id="@+id/action"
-             android:layout_width="wrap_content"
--            android:layout_height="40dp"
--            android:layout_marginTop="16dp"
-+            android:layout_height="34dp"
-+            android:layout_marginTop="10dp"
-             android:gravity="center"
-             android:orientation="horizontal"
--            android:paddingStart="14dp"
--            android:paddingEnd="16dp">
-+            android:paddingStart="12dp"
-+            android:paddingEnd="14dp">
- 
-             <com.fongmi.android.tv.ui.custom.JetStreamInlineIconView
--                android:layout_width="18dp"
--                android:layout_height="18dp"
-+                android:layout_width="16dp"
-+                android:layout_height="16dp"
-                 android:src="@drawable/ic_featured_play" />
- 
-             <com.fongmi.android.tv.ui.custom.JetStreamHeroActionTextView
-                 android:layout_width="wrap_content"
-                 android:layout_height="wrap_content"
--                android:layout_marginStart="7dp"
--                android:text="@string/discover_view_details" />
-+                android:layout_marginStart="6dp"
-+                android:text="@string/discover_view_details"
-+                android:textSize="13sp" />
-         </com.fongmi.android.tv.ui.custom.JetStreamHeroActionLayout>
-     </LinearLayout>
- 
-@@ -109,11 +112,11 @@
-         android:layout_width="wrap_content"
-         android:layout_height="wrap_content"
-         android:layout_gravity="bottom|end"
--        android:layout_marginEnd="48dp"
--        android:layout_marginBottom="28dp"
-+        android:layout_marginEnd="36dp"
-+        android:layout_marginBottom="16dp"
-         android:gravity="center"
-         android:orientation="horizontal"
--        android:padding="8dp"
-+        android:padding="6dp"
-         tools:visibility="visible" />
- 
- </com.fongmi.android.tv.ui.custom.JetStreamDiscoverImmersiveHeroLayout>
 diff --git a/app/src/leanback/res/layout/adapter_history.xml b/app/src/leanback/res/layout/adapter_history.xml
 index db84fb0d74e46042323081752896e8b5c69a5ce2..bba638165c0c0188ea2c28214d1e09d3d2d22d58 100644
 --- a/app/src/leanback/res/layout/adapter_history.xml
