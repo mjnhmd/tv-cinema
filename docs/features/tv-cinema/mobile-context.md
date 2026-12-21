@@ -53,7 +53,25 @@
   - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `02e7999014fea209d2fe94e5c4a7ffa647f105f2f3eac050ffab1b24e9da82c8`）、`distribution/baseline.json` 与 `distribution/overlay/`。
   - 已产出本地签名 ARM64 Release APK `build/outputs/cinema-mobile-arm64.apk`（`0.2.3` / `220950726`，75,680,444 字节）并通过离线冷启动冒烟与全套 9 项 API 36 模拟器测试；待小帅确认后推送分支并触发 CI 发布正式 Release。
 
+## 2026-12-22 手机端与 TV 端双通道崩溃与诊断日志上报（Bugly + 局域网 NAS，`0.2.5`）
+- **核心问题与根因**：
+  - Bugly 侧：Bugly Android SDK `4.1.9.7` 未调用 `setCollectPrivacyInfo(true)` / `setDeviceModel(Build.MODEL)`，默认上报设备型号为 `"fail"`；未注册 `CrashHandleCallback` 附带最近操作轨迹；ProGuard 仅保留 `public class com.tencent.bugly.**`，可能误混淆包级可见的 `com.tencent.bugly.proguard.c`（JCE 序列化基类）；且手动上报入口未直达 Bugly + NAS 双通道。
+  - 局域网 NAS 侧：`.github/workflows/cinema-armv7.yml` 此前仅把 `CINEMA_LOG_UPLOAD_URL`（`http://192.168.31.236:1906/events`）与 `CINEMA_LOG_TOKEN` 注入 TV 构建步骤，**未注入手机 ARM64 构建步骤**；且缺少崩溃本地队列，手机不在家或主进程崩溃被 `CrashActivity` 接管时日志直接丢失，NAS 侧也无法区分 `mobile` 与 `leanback` 来源。
+- **关键决策与实现**：
+  - **Bugly 规范化与上下文补齐**（`distribution/overlay/CinemaMonitoring.java`、`CinemaEventLog.java`、`app/proguard-rules.pro`）：初始化前调用 `setCollectPrivacyInfo(true)` 与 `setDeviceModel(Build.MODEL)`；设置 `appChannel = BuildConfig.FLAVOR_mode`、`appVersion = BuildConfig.VERSION_NAME`、`setUploadProcess(true)`、`setBuglyLogUpload(true)`；将 `CinemaEventLog` 镜像写入 `BuglyLog.i("CinemaEvent", ...)`；注册 `CrashHandleCallback` 在崩溃/ANR 时附带最近事件轨迹（`onCrashHandleStart` + `onCrashHandleStart2GetExtraDatas` 上限 24 KiB）并同步落盘到 NAS 待传队列；ProGuard 收紧为 `-keep class com.tencent.bugly.** { *; }` 完整保留 `com.tencent.bugly.proguard.c`。
+  - **局域网 NAS 手机接入与离线崩溃队列**（`distribution/overlay/CinemaCrashStore.java`、`CinemaEventUpload.java`、`App.java`、`CrashActivity.java`、`.github/workflows/cinema-armv7.yml`）：
+    - 手机 Release CI 构建步骤与 TV 同步注入 `CINEMA_LOG_UPLOAD_URL` 与 `CINEMA_LOG_TOKEN`（沿用现有仓库变量/密钥，无需改动 `scripts/cinema-event-sink/server.py`）。
+    - `X-Cinema-Version` 改为 `<flavor>/<versionName>/<versionCode>`（如 `mobile/0.2.5/221030000`），NAS `YYYYMMDD.log` 直接按端区分。
+    - 新增有界磁盘崩溃队列 `CinemaCrashStore`（`files/cinema_pending_crashes/`，最多 20 份、单份 ≤ 32 KiB、跨进程 `FileLock`、10 秒去重、仅 HTTP 2xx 删除），由 `CrashHandleCallback` 主路径 + `CrashActivity`（`:error_activity`）兜底写入，并在崩溃页立即尝试发送，离线时留盘待回到局域网/下次切前台自动补传。
+  - **一键双通道手动上传**（`MaintenanceDialog.java`、`cinema.xml`）：`设置 → 维护 → 上传诊断日志（Bugly / NAS）` 在后台线程同时推送 `CinemaDiagnosticReport` 到 Bugly 与全量刷盘环形事件日志+待传崩溃到 NAS，并按双通道实际结果反馈提示。
+- **Bugly 控制台服务端现状（重要边界）**：
+  - 实测客户端上报已 100% 端到端打通（HTTP 200、`Status from server is 0`、真实 `Build.MODEL`、附带 765B+ 用户日志），Bugly `/v4/api/old/get-summary-stat` 与 `get-app-info` 均确认收到 `0.2.4-diag2`/`0.2.5` 会话及 `crashNum=1` / `errorNum=1` 计数。
+  - 但该 Bugly 账号下 `c06d8f73d2` 的 `/v4/api/bugly/.../blackList` 返回 `isblack: true`，`/v4/api/old/get-issue-list` 控制台列表接口对所有时间范围与版本均返回 `numFound: 0`（属 Bugly 免费版服务端账号侧限制，非客户端上报失败）。因此日常排查以**局域网 NAS 通道**为首要可靠日志来源，Bugly 保持规范接入作为辅助通道。
+- **当前状态**：
+  - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `8ab6585f37176d17ee7343a271a7166404caf614aa1e25a2d557b7119de8b333`）、`distribution/baseline.json`、`distribution/overlay/`、`.github/workflows/cinema-armv7.yml` 与 `scripts/tests/test_cinema_ci.py`。
+  - 已产出本地签名 ARM64 Release APK `build/outputs/cinema-mobile-arm64.apk`（`0.2.5` / `221030000`，75,687,044 字节）并完成全量单测、本地回环 NAS + 真实 Bugly E2E、Release R8 DEX 校验、冷启动与 `CinemaMobileUiAndroidTest` 回归；待小帅明确确认后推送并发布正式版。
+
 ## Next steps
-1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.3`（TV ARMv7 + 手机 ARM64）。
-2. 在真机安装验证真实第三方片源、直播与手势体验。
-3. Real phone/ARMv7 runtime/public OTA remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.
+1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.5`（TV ARMv7 + 手机 ARM64，均自动内置 `CINEMA_LOG_UPLOAD_URL` 与 `CINEMA_LOG_TOKEN`）。
+2. 在真机安装并在家庭局域网 Wi-Fi 下点击 `设置 → 维护 → 上传诊断日志（Bugly / NAS）`，验证 `192.168.31.236:1906` 收到 `[mobile/0.2.5/...]` 日志行。
+3. Real phone/ARMv7 runtime/public OTA and direct LAN reachability to `192.168.31.236:1906` from this Mac remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.

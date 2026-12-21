@@ -129,3 +129,30 @@ Verified behaviors:
   - Visual screenshot inspection verified: `cinema-mobile-portrait-controls.png`, `cinema-mobile-fullscreen-controls.png`, `cinema-mobile-settings.png`, `cinema-mobile-preload.png`.
   - Signed ARM64 Release APK offline smoke (`adb install -r` + `am start -W`): **PASS** (`LaunchState: COLD`, `TotalTime: 1249ms`, zero crash output).
 - **Remaining boundaries (`not_tested`)**: physical phone / real third-party VOD & Live streams / ARMv7 mobile runtime / public GitHub OTA round trip.
+
+---
+
+## 2026-12-22 Dual-channel Bugly + LAN NAS logging & crash upload verification (`0.2.5` / `221030000`)
+
+- **Local signed Release APK**: `build/outputs/cinema-mobile-arm64.apk`
+  - Package: `com.mjnhmd.tvcinema`, `minSdk=24`, `abi=arm64-v8a`, `debug=false`, version `0.2.5` (`221030000`).
+  - Size: `75,687,044` bytes; SHA-256: `03fb53b0bf29bce5d94d2f3748b47b47b749d7c59dd1aea8bd79925c635a716c`.
+  - Patch SHA-256 (`distribution/cinema.patch`): `8ab6585f37176d17ee7343a271a7166404caf614aa1e25a2d557b7119de8b333` (`distribution/cinema-danmaku.patch` untouched; clean sequential `git apply` verified on pristine `e780dc95`).
+  - R8 DEX inspection (`dexdump`): verified package-private `Lcom/tencent/bugly/proguard/c;` retains all 5 fields and 6 methods under `-keep class com.tencent.bugly.** { *; }`, `CinemaCrashStore` present, and `lib/arm64-v8a/libBugly_Native.so` (195,200 bytes) packaged.
+- **Build, CI & unit checks**:
+  - `python3 scripts/cinema-prepare.py` & `python3 scripts/cinema-verify-inputs.py`: **PASS**.
+  - `python3.10 -m unittest discover -s scripts/tests -p 'test_cinema_*.py' -v`: **PASS** (32/32, including CI assertion that both TV and mobile Release steps inject `CINEMA_LOG_UPLOAD_URL` and `CINEMA_LOG_TOKEN`).
+  - Targeted JVM unit tests (`CinemaCrashStoreTest`, `CinemaFrameWindowTest`, `CinemaIncidentGateTest`, `CinemaPlaybackTimelineTest`, `CinemaMobileFixesTest`, `CinemaUpdateTest`):
+    - `:app:testMobileArm64_v8aDebugUnitTest`: **PASS** (18/18, including 3 new `CinemaCrashStoreTest` tests with real `MockWebServer` POST verification).
+    - `:app:testLeanbackArmeabi_v7aDebugUnitTest`: **PASS** (16/16).
+  - Signed mobile Release build (`TV_VERSION_NAME=0.2.5 TV_VERSION_CODE=221030000 bash scripts/cinema-build.sh --mode mobile`): **PASS** (34 stripped `arm64-v8a` libs, `apksigner` + `aapt2` + `cinema-packaging.py` verified).
+- **Controlled API 36 phone emulator (`cinema-mobile-api36-arm64` / `emulator-5554`, stopped after verification; connected physical phone `8KE0220331007465` untouched)**:
+  - **Live dual-channel E2E** (Debug `0.2.5` + local `scripts/cinema-event-sink/server.py` via `adb reverse` + real Bugly endpoint):
+    - Automatic NAS event sink received HTTP 200 batches tagged `[mobile/0.2.5/221030000]` (`app start`, `app device`, `log sink`, `app foreground`, `nav resume HomeActivity`, `net GET`, `update result`).
+    - UI tap `设置 → 维护 → 上传诊断日志（Bugly / NAS）` delivered `[+50.887s] diag manual upload flavor=mobile` to NAS AND `CinemaDiagnosticReport` (`user log size:765`, `# CRASH DEVICE: sdk_gphone64_arm64 UNROOT`, `[Upload] Success: crash`) to Bugly.
+    - Offline crash queue test: disconnected `adb reverse`, planted `crash_1797872520000_abcd1234.log` in `files/cinema_pending_crashes/`, relaunched app → file retained; restored `adb reverse` and foregrounded app → NAS received full `[crash]` + `[crash-ctx]` payload under `[mobile/0.2.5/221030000]` and queue drained to 0 files.
+  - **Signed Release APK cold-launch smoke**: `adb install -r` + `am start -W` → **PASS** (`LaunchState: COLD`, `TotalTime: 1152ms`, `CrashReport: setCollectPrivacyInfo: true`, zero `AndroidRuntime:E`).
+  - **Mobile UI regression (`CinemaMobileUiAndroidTest`)**: **PASS** (3/3 tests in `19.457s`).
+- **Bugly console server-side finding**:
+  - Live Bugly API check confirmed `get-app-info` & `get-summary-stat` received `0.2.4-diag2` / `0.2.5` (`accessNum=5`, `crashNum=1`, `errorNum=1`), while `/v4/api/bugly/.../blackList` returned `isblack: true` and `/v4/api/old/get-issue-list` returned `numFound: 0` across all date ranges. Client-side Bugly upload is verified end-to-end; console detail listing is restricted on the Bugly account side.
+- **Remaining boundaries (`not_tested`)**: physical phone installation, live reachability to home LAN `http://192.168.31.236:1906/events` (unreachable from current Mac network), ARMv7 mobile runtime, and public GitHub Release OTA round trip.

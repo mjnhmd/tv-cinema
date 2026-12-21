@@ -12,7 +12,7 @@
     "directory": "build/reference/wobuhui-media"
   },
   "applicationId": "com.mjnhmd.tvcinema",
-  "cinemaPatchSha256": "e31ab37327a606a20e1b450c1ea571d493f8ab40de4b6b3b2b355f0666384d79",
+  "cinemaPatchSha256": "8ab6585f37176d17ee7343a271a7166404caf614aa1e25a2d557b7119de8b333",
   "nativeArchives": {
     "third_party/mpv/mpv-android-ffmpeg9-native.zip": "d93e4f9239c100166208fc0709dc8308d1c33ed6cabe277a62831cba632e9785",
     "third_party/mpv/mpv-android-ffmpeg9-bridge.zip": "5be68fb11ba3b22df1f2804f0da88bc4887a5945b5bea5a6f80836618951a87c"
@@ -537,6 +537,14 @@
     {
       "source": "distribution/overlay/CinemaEventUpload.java",
       "target": "app/src/main/java/com/fongmi/android/tv/monitoring/CinemaEventUpload.java"
+    },
+    {
+      "source": "distribution/overlay/CinemaCrashStore.java",
+      "target": "app/src/main/java/com/fongmi/android/tv/monitoring/CinemaCrashStore.java"
+    },
+    {
+      "source": "distribution/overlay/CinemaCrashStoreTest.java",
+      "target": "app/src/test/java/com/fongmi/android/tv/monitoring/CinemaCrashStoreTest.java"
     },
     {
       "source": "distribution/overlay/CinemaRexFeedFallbackTest.java",

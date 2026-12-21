@@ -14,6 +14,8 @@ import com.tencent.bugly.crashreport.CrashReport;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
@@ -21,7 +23,10 @@ import java.util.function.BiConsumer;
 public final class CinemaMonitoring {
     private static final String APP_ID = BuildConfig.CINEMA_BUGLY_APP_ID;
     private static final String TAG = "CinemaPerf";
+    private static final String EVENT_LOG_TAG = "CinemaEvent";
     private static final String PRODUCT_PACKAGE = "com.mjnhmd.tvcinema";
+    private static final int BUGLY_EXTRA_EVENTS = 200;
+    private static final int BUGLY_EXTRA_BYTES_LIMIT = 24 * 1024;
     private static final ExecutorService REPORTS = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "cinema-incident");
         thread.setDaemon(true);
@@ -29,16 +34,59 @@ public final class CinemaMonitoring {
     });
     private static CinemaIncidentGate gate = new CinemaIncidentGate();
     private static volatile BiConsumer<String, StackTraceElement[]> testSink;
+    private static volatile boolean buglyStarted;
     private static CinemaUiWatchdog uiWatchdog;
+
+    public static final class UploadResult {
+        public final boolean buglySent;
+        public final boolean nasConfigured;
+        public final boolean nasSent;
+
+        UploadResult(boolean buglySent, boolean nasConfigured, boolean nasSent) {
+            this.buglySent = buglySent;
+            this.nasConfigured = nasConfigured;
+            this.nasSent = nasSent;
+        }
+    }
 
     private CinemaMonitoring() {}
 
     public static void start(Context context) {
         if (!isMainProcess(context) || APP_ID.isBlank()) return;
         if (PRODUCT_PACKAGE.equals(BuildConfig.APPLICATION_ID)) {
-            CrashReport.UserStrategy strategy = new CrashReport.UserStrategy(context);
+            Context appContext = context.getApplicationContext();
+            CrashReport.setCollectPrivacyInfo(appContext, true);
+            CrashReport.setDeviceModel(appContext, Build.MODEL);
+            CrashReport.UserStrategy strategy = new CrashReport.UserStrategy(appContext);
             strategy.setAppChannel(BuildConfig.FLAVOR_mode);
-            CrashReport.initCrashReport(context.getApplicationContext(), APP_ID, BuildConfig.DEBUG, strategy);
+            strategy.setAppVersion(BuildConfig.VERSION_NAME);
+            strategy.setUploadProcess(true);
+            strategy.setBuglyLogUpload(true);
+            strategy.setCrashHandleCallback(new CrashReport.CrashHandleCallback() {
+                @Override
+                public Map<String, String> onCrashHandleStart(int crashType, String errorType,
+                                                              String errorMessage, String errorStack) {
+                    if (crashType != CRASHTYPE_JAVA_CATCH) {
+                        CinemaCrashStore.saveCrash(appContext, crashKindName(crashType), errorType,
+                                errorMessage, errorStack, CinemaEventLog.tail(150));
+                    }
+                    return buildCrashUserData();
+                }
+
+                @Override
+                public byte[] onCrashHandleStart2GetExtraDatas(int crashType, String errorType,
+                                                               String errorMessage, String errorStack) {
+                    String report = CinemaEventLog.tailReport(BUGLY_EXTRA_EVENTS, BUGLY_EXTRA_BYTES_LIMIT);
+                    return report.getBytes(StandardCharsets.UTF_8);
+                }
+            });
+            CrashReport.initCrashReport(appContext, APP_ID, BuildConfig.DEBUG, strategy);
+            buglyStarted = true;
+            try {
+                CrashReport.putUserData(appContext, "flavor", BuildConfig.FLAVOR_mode);
+                CrashReport.putUserData(appContext, "versionCode", String.valueOf(BuildConfig.VERSION_CODE));
+                CrashReport.putUserData(appContext, "session", CinemaEventLog.session());
+            } catch (RuntimeException | LinkageError ignored) { }
         }
         try { uiWatchdog = new CinemaUiWatchdog(); }
         catch (RuntimeException | LinkageError failure) { Log.w(TAG, "ui monitoring unavailable"); }
@@ -52,10 +100,17 @@ public final class CinemaMonitoring {
         if (uiWatchdog != null) uiWatchdog.pause(activity);
     }
 
+    static void recordEvent(String line) {
+        if (!buglyStarted || line == null || line.isEmpty()) return;
+        if (!PRODUCT_PACKAGE.equals(BuildConfig.APPLICATION_ID)) return;
+        try { BuglyLog.i(EVENT_LOG_TAG, line); }
+        catch (RuntimeException | LinkageError ignored) { }
+    }
+
     public static void breadcrumb(String kind, long durationMs, String detail) {
         String message = message(kind, durationMs, detail);
         Log.i(TAG, message);
-        if (PRODUCT_PACKAGE.equals(BuildConfig.APPLICATION_ID)) {
+        if (buglyStarted && PRODUCT_PACKAGE.equals(BuildConfig.APPLICATION_ID)) {
             try { BuglyLog.i(TAG, message); }
             catch (RuntimeException | LinkageError ignored) { }
         }
@@ -100,18 +155,71 @@ public final class CinemaMonitoring {
         CinemaPerformanceIncident(String message) { super(message); }
     }
 
-    public static boolean reportPlaybackProblem(Context context) {
-        if (!isMainProcess(context) || APP_ID.isBlank()) return false;
-        if (!CrashModule.getInstance().hasInitialized()) return false;
-        try {
-            CrashReport.postCatchedException(new IllegalStateException("User reported a playback problem"));
-            return true;
-        } catch (RuntimeException | LinkageError ignored) {
-            return false;
-        }
+    private static final class CinemaDiagnosticReport extends RuntimeException {
+        CinemaDiagnosticReport(String message) { super(message); }
     }
 
-    private static boolean isMainProcess(Context context) {
+    public static boolean reportPlaybackProblem(Context context) {
+        UploadResult result = uploadDiagnosticLogs(context);
+        return result.buglySent || result.nasSent;
+    }
+
+    /**
+     * Uploads buffered diagnostic logs to both Bugly and the configured LAN NAS sink.
+     * Must be invoked on a background thread because the NAS flush performs blocking HTTP I/O.
+     */
+    public static UploadResult uploadDiagnosticLogs(Context context) {
+        CinemaEventLog.event("diag", "manual upload", "flavor=" + BuildConfig.FLAVOR_mode);
+        boolean buglySent = false;
+        if (context != null && isMainProcess(context) && !APP_ID.isBlank()
+                && PRODUCT_PACKAGE.equals(BuildConfig.APPLICATION_ID)
+                && CrashModule.getInstance().hasInitialized()) {
+            try {
+                Context appContext = context.getApplicationContext();
+                String device = CinemaDeviceInfo.line();
+                if (device.length() > 190) device = device.substring(0, 190);
+                CrashReport.putUserData(appContext, "device", device);
+                BuglyLog.w(TAG, "manual diagnostic upload events=" + CinemaEventLog.size());
+                String summary = "Manual diagnostic log upload flavor=" + BuildConfig.FLAVOR_mode
+                        + " version=" + BuildConfig.VERSION_NAME + "/" + BuildConfig.VERSION_CODE
+                        + " session=" + CinemaEventLog.session()
+                        + " events=" + CinemaEventLog.size();
+                CrashReport.postCatchedException(new CinemaDiagnosticReport(summary));
+                buglySent = true;
+            } catch (RuntimeException | LinkageError ignored) {
+                buglySent = false;
+            }
+        }
+        boolean nasConfigured = CinemaEventUpload.configured();
+        boolean nasSent = nasConfigured && CinemaEventUpload.flushSync(context);
+        return new UploadResult(buglySent, nasConfigured, nasSent);
+    }
+
+    private static Map<String, String> buildCrashUserData() {
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("flavor", BuildConfig.FLAVOR_mode);
+        data.put("versionCode", String.valueOf(BuildConfig.VERSION_CODE));
+        data.put("session", CinemaEventLog.session());
+        data.put("device", CinemaDeviceInfo.line());
+        data.put("eventCount", String.valueOf(CinemaEventLog.size()));
+        String recent = CinemaEventLog.tailText(40, 6_000);
+        if (!recent.isEmpty()) data.put("recentEvents", recent);
+        return data;
+    }
+
+    private static String crashKindName(int crashType) {
+        return switch (crashType) {
+            case CrashReport.CrashHandleCallback.CRASHTYPE_JAVA_CRASH -> "JAVA_CRASH";
+            case CrashReport.CrashHandleCallback.CRASHTYPE_JAVA_CATCH -> "JAVA_CATCH";
+            case CrashReport.CrashHandleCallback.CRASHTYPE_NATIVE -> "NATIVE";
+            case CrashReport.CrashHandleCallback.CRASHTYPE_ANR -> "ANR";
+            case CrashReport.CrashHandleCallback.CRASHTYPE_BLOCK -> "BLOCK";
+            default -> "CRASH_" + crashType;
+        };
+    }
+
+    public static boolean isMainProcess(Context context) {
+        if (context == null) return false;
         String processName = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                 ? android.app.Application.getProcessName() : readProcessName();
         String packageName = context.getApplicationInfo().processName;

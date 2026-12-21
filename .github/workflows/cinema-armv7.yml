@@ -152,8 +152,8 @@ jobs:
         env:
           TV_VERSION_CODE: ${{ steps.version.outputs.code }}
           TV_VERSION_NAME: ${{ steps.version.outputs.name }}
-          # Diagnostic event upload (batch POST to a LAN sink). Left unset the
-          # feature stays compiled out; only the TV build carries it.
+          # Diagnostic event & crash upload (batch POST to the user's LAN NAS sink).
+          # Left unset the feature stays compiled out, so ordinary builds are unchanged.
           CINEMA_LOG_UPLOAD_URL: ${{ vars.CINEMA_LOG_UPLOAD_URL }}
           CINEMA_LOG_TOKEN: ${{ secrets.CINEMA_LOG_TOKEN }}
         run: |
@@ -163,6 +163,8 @@ jobs:
         env:
           TV_VERSION_CODE: ${{ steps.version.outputs.code }}
           TV_VERSION_NAME: ${{ steps.version.outputs.name }}
+          CINEMA_LOG_UPLOAD_URL: ${{ vars.CINEMA_LOG_UPLOAD_URL }}
+          CINEMA_LOG_TOKEN: ${{ secrets.CINEMA_LOG_TOKEN }}
         run: |
           bash scripts/cinema-build.sh --mode mobile
 

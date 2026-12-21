@@ -359,6 +359,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("leanback-armeabi_v7a-coexist.apk", text)
         self.assertIn("cinema-build.sh --mode mobile", text)
         self.assertIn("build/outputs/cinema-mobile-arm64.apk", text)
+        self.assertEqual(2, text.count("CINEMA_LOG_UPLOAD_URL: ${{ vars.CINEMA_LOG_UPLOAD_URL }}"))
+        self.assertEqual(2, text.count("CINEMA_LOG_TOKEN: ${{ secrets.CINEMA_LOG_TOKEN }}"))
         self.assertIn("mobile-coexist.json", text)
         self.assertIn("mobile-arm64_v8a-coexist.apk", text)
         self.assertEqual(3, text.count("python3 scripts/cinema-ci.py \"${args[@]}\""))

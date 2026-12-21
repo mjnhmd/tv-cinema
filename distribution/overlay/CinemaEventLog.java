@@ -119,6 +119,52 @@ public final class CinemaEventLog {
         }
     }
 
+    /** Returns up to the newest {@code maxLines} buffered event lines, oldest first. */
+    public static List<String> tail(int maxLines) {
+        if (maxLines <= 0) return new ArrayList<>();
+        synchronized (entries) {
+            int start = Math.max(0, entries.size() - maxLines);
+            return new ArrayList<>(entries.subList(start, entries.size()));
+        }
+    }
+
+    /** Renders up to the newest {@code maxLines} lines capped at {@code maxChars}, newest kept. */
+    public static String tailText(int maxLines, int maxChars) {
+        List<String> lines = tail(maxLines);
+        if (lines.isEmpty() || maxChars <= 0) return "";
+        List<String> kept = new ArrayList<>();
+        int used = 0;
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            String line = lines.get(i);
+            int len = line.length() + 1;
+            if (used + len > maxChars) break;
+            used += len;
+            kept.add(line);
+        }
+        StringBuilder builder = new StringBuilder(used);
+        for (int i = kept.size() - 1; i >= 0; i--) {
+            builder.append(kept.get(i)).append('\n');
+        }
+        return builder.toString();
+    }
+
+    /** Renders a bounded diagnostic header plus the newest buffered events for crash attachments. */
+    public static String tailReport(int maxLines, int maxChars) {
+        StringBuilder header = new StringBuilder(512);
+        header.append("=== TV Cinema 事件日志 ===\n");
+        header.append("时间: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(new Date())).append('\n');
+        header.append("会话: ").append(SESSION).append('\n');
+        header.append("应用: ").append(BuildConfig.FLAVOR_mode).append('/')
+                .append(BuildConfig.VERSION_NAME).append('/').append(BuildConfig.VERSION_CODE)
+                .append(" (").append(BuildConfig.APPLICATION_ID).append(")\n");
+        header.append("设备: ").append(CinemaDeviceInfo.line()).append('\n');
+        header.append("条数: ").append(size()).append(" 丢弃(限流): ").append(dropped()).append('\n');
+        header.append("==================\n");
+        int budget = maxChars - header.length();
+        if (budget <= 0) return header.substring(0, Math.max(0, maxChars));
+        return header + tailText(maxLines, budget);
+    }
+
     /** Renders the whole buffered log; returns null when nothing has been recorded yet. */
     public static String report() {
         List<String> lines = snapshot();
@@ -165,6 +211,7 @@ public final class CinemaEventLog {
             }
         }
         Log.d(TAG, line);
+        CinemaMonitoring.recordEvent(line);
     }
 
     private static boolean allow(String area) {

@@ -76,17 +76,20 @@ CINEMA_SINK_TOKEN=你的token CINEMA_SINK_DIR=./events CINEMA_SINK_PORT=13000 py
 
 依次是：写入时间、会话 id、`X-Cinema-Version`（缺省用来源 IP）、事件行原文。
 
-## 电视端
+## 客户端（电视 & 手机）
 
-构建时把地址和 token 编进去（从环境变量读，不进仓库）：
+构建时把地址和 token 编进去（从环境变量读，不进仓库；GitHub Actions CI 会自动给电视版和手机版一并注入）：
 
 ```bash
 CINEMA_LOG_UPLOAD_URL=http://192.168.31.x:13000/events \
 CINEMA_LOG_TOKEN=你的token \
-bash scripts/cinema-build.sh --mode leanback --abi armv7
+bash scripts/cinema-build.sh --mode mobile --abi arm64
 ```
 
-不传这两个变量时，上传功能完全不启用，`设置 → MPV 日志 → 导出` 仍然可以把文件写到 Download。
+- 落盘行中的 `[mobile/0.2.5/...]` / `[leanback/0.2.5/...]` 用于区分手机端和电视端。
+- 发生未捕获崩溃（以及 Bugly 捕获的 Native 崩溃 / ANR）时，崩溃堆栈和最近事件会持久化到应用私有队列，立即尝试推送到 NAS；手机出门在外连不上局域网时保留在本地，回到家连上 Wi-Fi 下次打开应用自动补传。
+- 也可在「设置 → 维护 → 上传诊断日志（Bugly / NAS）」手动触发一次全量上传。
+- 不传这两个变量时，NAS 上传功能完全不启用，电视端 `设置 → MPV 日志 → 导出` 仍然可以把文件写到 Download。
 
 ## 验证
 
