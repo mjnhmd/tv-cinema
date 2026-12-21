@@ -71,7 +71,20 @@
   - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `8ab6585f37176d17ee7343a271a7166404caf614aa1e25a2d557b7119de8b333`）、`distribution/baseline.json`、`distribution/overlay/`、`.github/workflows/cinema-armv7.yml` 与 `scripts/tests/test_cinema_ci.py`。
   - 已产出本地签名 ARM64 Release APK `build/outputs/cinema-mobile-arm64.apk`（`0.2.5` / `221030000`，75,687,044 字节）并完成全量单测、本地回环 NAS + 真实 Bugly E2E、Release R8 DEX 校验、冷启动与 `CinemaMobileUiAndroidTest` 回归；待小帅明确确认后推送并发布正式版。
 
+## 2026-12-22 手机端退出页 Glide 崩溃、非首页崩溃致首页空白、Android 17 局域网权限修复（`0.2.6`）
+- **真机问题与根因（`OPPO PLG110` / Android 17 SDK 37 / `0.2.5`）**：
+  1. **退出文件夹/搜索/分类页必现崩溃**：`FolderActivity.onDestroy()` → `TypeFragment.onDestroyView()` → `mBinding.recycler.setAdapter(null)` → `VodAdapter.onViewRecycled()` → `VodListHolder.unbind()` 调用 `Glide.with(binding.image).clear(binding.image)`，此时 `Activity.isDestroyed()` 已为 `true`，触发 `IllegalArgumentException: You cannot start a load for a destroyed activity`。手机端全部 5 处持有者/适配器（`VodListHolder`、`VodOvalHolder`、`VodRectHolder`、`SearchAdapter`、`ChannelAdapter`）均遗留此旧写法（TV `leanback` 早已统一改为 `ImgUtil.clear(...)`）。
+  2. **崩溃重启后首页空白**：`CrashActivity.setCrash()` 倒序扫描整个 Activity 历史但未在最后一条非空记录处 `break`，导致任意页面（如 `FolderActivity`）崩溃都会命中历史开头的 `HomeActivity created` 并写入 `Prefers.put("crash", true)`；重启后 `SiteApi.homeContent()` 读到 `crash=true` 主动跳过 `spider.homeContent()` 返回空结果，表现为首页完全无内容。
+  3. **Android 17 局域网 NAS 日志被静默丢弃**：应用 `targetSdk=37`，而 `OPPO PLG110` 运行 Android 17（API 37）；Android 17 强制实施 Local Network Protection，未声明且未授予 `android.permission.ACCESS_LOCAL_NETWORK` 时发往 `192.168.31.236:1906` 的局域网连接被系统静默丢包（验证 NAS `/sata11/my/data/docker/cinema-sink/data/20261222.log` 仅收到 Android 9 TV 记录、未收到手机 `0.2.5` 记录，而公开包 DEX 内已正确内置 `192.168.31.236:1906/events`）。
+- **修复内容**：
+  - 手机端全部 5 处 `onViewRecycled` / `unbind` 统一改为 `ImgUtil.clear(...)`（走 `GlideWarmup.cancel` + `Glide.with(App.get()).clear(view)`，与 TV 端对齐）。
+  - `CrashActivity.setCrash()` 拆出 `shouldSuppressNextHomeLoad(String)` 仅检查最后一条非空 Activity 记录，非首页崩溃不再触发首页安全模式空载。
+  - `AndroidManifest.xml` 声明 `android.permission.ACCESS_LOCAL_NETWORK`；`PermissionUtil` 新增 `hasLocalNetwork` / `requestLocalNetwork` 并在 API 37+ 启动权限请求中合并申请（获批后立即 `CinemaEventUpload.flushNow(false)`）；`MaintenanceDialog` 手动上传前若 API 37+ 未授本地网络权限则主动申请，拒绝时明确提示需授「本地网络」权限（`cinema_monitor_upload_bugly_nas_perm`）。
+- **当前状态**：
+  - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `b9e5c8eda02bf0c463bba705b83672731e401e64d43d481cc83da5aad9896948`）、`distribution/baseline.json`、`distribution/overlay/cinema.xml`、`CinemaCrashStoreTest.java` 与 `CinemaMobileUiAndroidTest.java`。
+  - 回归测试已验证先复现失败后通过；待本地 `0.2.6` Release 验完后本地提交并由小帅确认推送发版。
+
 ## Next steps
-1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.5`（TV ARMv7 + 手机 ARM64，均自动内置 `CINEMA_LOG_UPLOAD_URL` 与 `CINEMA_LOG_TOKEN`）。
-2. 在真机安装并在家庭局域网 Wi-Fi 下点击 `设置 → 维护 → 上传诊断日志（Bugly / NAS）`，验证 `192.168.31.236:1906` 收到 `[mobile/0.2.5/...]` 日志行。
-3. Real phone/ARMv7 runtime/public OTA and direct LAN reachability to `192.168.31.236:1906` from this Mac remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.
+1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.6`（TV ARMv7 + 手机 ARM64）。
+2. 在 `OPPO PLG110`（Android 17）安装 `0.2.6`，启动后允许「本地网络」权限，验证：打开并退出文件夹/搜索页不再崩溃、首页内容正常、NAS `20261222.log` 收到 `[mobile/0.2.6/...]` 日志。
+3. Real phone Android 17 `ACCESS_LOCAL_NETWORK` runtime prompt and live LAN reachability to `192.168.31.236:1906` from this Mac remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.

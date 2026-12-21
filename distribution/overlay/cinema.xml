@@ -31,6 +31,7 @@
     <string name="cinema_monitor_upload_both">日志已上传到 Bugly 和局域网 NAS</string>
     <string name="cinema_monitor_upload_bugly_only">日志已上传到 Bugly</string>
     <string name="cinema_monitor_upload_bugly_nas_fail">日志已上传到 Bugly（局域网 NAS 暂不可达）</string>
+    <string name="cinema_monitor_upload_bugly_nas_perm">日志已上传到 Bugly（上传局域网 NAS 需允许“本地网络”权限）</string>
     <string name="cinema_monitor_upload_nas_only">日志已上传到局域网 NAS</string>
     <string name="cinema_lan_live">局域网直播源</string>
     <string name="cinema_lan_notice">扫描当前局域网，自动查找在 NAS 或电脑上运行的直播源服务（如 IPTV-API、iPTV）。\n\n扫描通常几秒完成，最多不超过半分钟，只读取播放列表开头的内容用于识别，不会修改任何服务。发现结果需要你点选后才会启用，不会自动替换当前直播源。</string>

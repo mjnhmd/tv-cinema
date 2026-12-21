@@ -156,3 +156,27 @@ Verified behaviors:
 - **Bugly console server-side finding**:
   - Live Bugly API check confirmed `get-app-info` & `get-summary-stat` received `0.2.4-diag2` / `0.2.5` (`accessNum=5`, `crashNum=1`, `errorNum=1`), while `/v4/api/bugly/.../blackList` returned `isblack: true` and `/v4/api/old/get-issue-list` returned `numFound: 0` across all date ranges. Client-side Bugly upload is verified end-to-end; console detail listing is restricted on the Bugly account side.
 - **Remaining boundaries (`not_tested`)**: physical phone installation, live reachability to home LAN `http://192.168.31.236:1906/events` (unreachable from current Mac network), ARMv7 mobile runtime, and public GitHub Release OTA round trip.
+
+---
+
+## 2026-12-22 Mobile Glide destroy crash, post-crash blank home & Android 17 LAN permission fix (`0.2.6` / `221036200`)
+
+- **Local signed Release APK**: `build/outputs/cinema-mobile-arm64.apk`
+  - Package: `com.mjnhmd.tvcinema`, `minSdk=24`, `targetSdk=37`, `abi=arm64-v8a`, `debug=false`, version `0.2.6` (`221036200`).
+  - Size: `75,687,740` bytes; SHA-256: `11cbc02a5dccbd7843a6713947c810414ed18435c23e0ef56a72df28d58fec47`.
+  - Binary manifest check (`aapt2 dump permissions`): verified `uses-permission: name='android.permission.ACCESS_LOCAL_NETWORK'`.
+  - Patch SHA-256 (`distribution/cinema.patch`): `b9e5c8eda02bf0c463bba705b83672731e401e64d43d481cc83da5aad9896948` (`distribution/cinema-danmaku.patch` untouched; clean sequential `git apply` verified on pristine `e780dc95`).
+- **Build, CI & unit checks**:
+  - `python3 scripts/cinema-prepare.py` & `python3 scripts/cinema-verify-inputs.py`: **PASS**.
+  - `python3.10 -m unittest discover -s scripts/tests -p 'test_cinema_*.py' -v`: **PASS** (32/32).
+  - Targeted JVM unit tests (including `CrashActivity.shouldSuppressNextHomeLoad` regression test):
+    - `:app:testMobileArm64_v8aDebugUnitTest`: **PASS** (19/19).
+    - `:app:testLeanbackArmeabi_v7aDebugUnitTest`: **PASS** (17/17).
+  - Signed mobile Release build (`TV_VERSION_NAME=0.2.6 TV_VERSION_CODE=221036200 bash scripts/cinema-build.sh --mode mobile`): **PASS** (34 stripped `arm64-v8a` libs, `apksigner` + `aapt2` + `cinema-packaging.py` verified).
+- **Controlled API 36 phone emulator (`cinema-mobile-api36-arm64` / `emulator-5554`, stopped after verification; connected physical phone `8KE0220331007465` untouched)**:
+  - **Fail-before-fix reproduction**: `CinemaMobileUiAndroidTest#phoneFolderDestroyAndRecycledHoldersSurviveDestroyedActivity` crashed the process on unpatched code during `FolderActivity.onDestroy()` (`TypeFragment.onDestroyView()` → `VodListHolder.unbind()` → `Glide.with(binding.image)`).
+  - **Pass-after-fix regression**: full `CinemaMobileUiAndroidTest` **PASS** (4/4 tests in `19.195s`), covering `FolderActivity` destroy + `VodOvalHolder`, `VodRectHolder`, `SearchAdapter`, and `ChannelAdapter` on a destroyed `Activity` context.
+  - **Signed Release APK cold-launch smoke**: `adb install -r` + `am start -W` → **PASS** (`LaunchState: COLD`, `TotalTime: 1124ms`, `CrashReport: setCollectPrivacyInfo: true`, zero `AndroidRuntime:E`).
+- **ZSpace NAS live check (`/sata11/my/data/docker/cinema-sink/data/20261222.log`)**:
+  - Verified via ZSpace local proxy that `20261222.log` (`5,279 B`, mtime `2026-12-22 01:14:20`) only contained Android 9 TV (`MiTV-MFTP0`) events and zero `mobile/0.2.5` entries, even though published `mobile-arm64_v8a-coexist.apk` `classes.dex` contained `192.168.31.236` / `1906/events` — directly confirming Android 17 `targetSdk=37` local network blocking without `ACCESS_LOCAL_NETWORK`.
+- **Remaining boundaries (`not_tested`)**: real Android 17 (`OPPO PLG110`) `ACCESS_LOCAL_NETWORK` system prompt grant + live upload to `192.168.31.236:1906`, ARMv7 mobile runtime, and public GitHub Release OTA round trip.

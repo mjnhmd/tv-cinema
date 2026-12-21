@@ -6844,10 +6844,18 @@ index 3b227706c9650b923be9c7e7b4239a544dadbe3d..852493466d6d076ebc6eb6c7f10fa7fb
      <string name="library_mode_applied">模式已切换，返回首页后生效</string>
      <string name="library_play">播放</string>
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index 86665409aff456027f1a751bc482e79a2d09b9f4..b5df922b9985a9662d2d8aabf1275bf7b9c27ecb 100644
+index 86665409aff456027f1a751bc482e79a2d09b9f4..47d3f0fbaf96dba03a1f3c91efbecfdd60991adb 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -82,10 +82,6 @@
+@@ -4,6 +4,7 @@
+     tools:ignore="ImpliedTouchscreenHardware,MissingLeanbackLauncher,MissingLeanbackSupport,ScopedStorage">
+ 
+     <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+@@ -82,10 +83,6 @@
              android:process=":error_activity"
              android:theme="@style/Theme.Crash" />
  
@@ -9119,7 +9127,7 @@ index c057458a8aa18592d4f32c3bb58d79c3fa8dc16a..452db8219908be42ce654280aafe997f
      public static FlagSelection selectLibraryEpisode(Vod source, String url, String name, String preferredFlag) {
          if (source == null) return null;
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/activity/CrashActivity.java b/app/src/main/java/com/fongmi/android/tv/ui/activity/CrashActivity.java
-index 216c81a331550e51667562640f8d470bda9255d4..d02e47fdf0d15bd4a64ac6043f6f1fdea008ddd9 100644
+index 216c81a331550e51667562640f8d470bda9255d4..a30d478984c4789e43751a3636affa694ebc3e90 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/activity/CrashActivity.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/activity/CrashActivity.java
 @@ -8,6 +8,8 @@ import androidx.viewbinding.ViewBinding;
@@ -9139,23 +9147,44 @@ index 216c81a331550e51667562640f8d470bda9255d4..d02e47fdf0d15bd4a64ac6043f6f1fde
      }
  
      @Override
-@@ -56,6 +59,16 @@ public class CrashActivity extends BaseActivity {
-         }
+@@ -44,16 +47,30 @@ public class CrashActivity extends BaseActivity {
      }
  
+     private void setCrash() {
+-        String log = CustomActivityOnCrash.getActivityLogFromIntent(getIntent());
+-        if (TextUtils.isEmpty(log)) return;
+-        String[] lines = log.split("\n");
++        if (shouldSuppressNextHomeLoad(CustomActivityOnCrash.getActivityLogFromIntent(getIntent()))) {
++            Prefers.put("crash", true);
++        }
++    }
++
++    public static boolean shouldSuppressNextHomeLoad(String activityLog) {
++        if (activityLog == null || activityLog.isEmpty()) return false;
++        String[] lines = activityLog.split("\n");
+         for (int i = lines.length - 1; i >= 0; i--) {
+-            if (lines[i].isEmpty()) continue;
+-            if (lines[i].contains(HomeActivity.class.getSimpleName())) {
+-                Prefers.put("crash", true);
+-                break;
++            String line = lines[i].trim();
++            if (line.isEmpty()) continue;
++            return line.contains("HomeActivity");
++        }
++        return false;
++    }
++
 +    private void uploadCrash() {
 +        if (!CinemaCrashStore.hasRecentCrash(this, 10_000L)) {
 +            String details = CustomActivityOnCrash.getAllErrorDetailsFromIntent(this, getIntent());
 +            if (!TextUtils.isEmpty(details)) {
 +                CinemaCrashStore.saveCrash(this, "JAVA_CRASH", "UncaughtException", "", details, null);
-+            }
-+        }
+             }
+         }
 +        CinemaEventUpload.uploadPendingCrashesAsync(this);
-+    }
-+
+     }
+ 
      private void showError() {
-         new AlertDialog.Builder(this)
-                 .setTitle(R.string.crash_details_title)
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a4bbb77b9 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
@@ -9398,18 +9427,20 @@ index 76e22bf922294a66d86467f95107f42c0592099a..866e5e4e1a5411777589e654dbcc5ad3
      });
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
-index 3a86c6aa1fe257e00fa600499661adc85b4f3856..1e491a66a4bb05db91b8c010c8e381212ae1b027 100644
+index 3a86c6aa1fe257e00fa600499661adc85b4f3856..121d91ec7b2d2252ba7b871bd93fd89867bf7014 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/dialog/MaintenanceDialog.java
-@@ -25,6 +25,7 @@ import com.fongmi.android.tv.utils.Notify;
+@@ -25,6 +25,9 @@ import com.fongmi.android.tv.utils.Notify;
  import com.fongmi.android.tv.utils.QRCode;
  import com.fongmi.android.tv.utils.ResUtil;
  import com.fongmi.android.tv.utils.Task;
++import com.fongmi.android.tv.monitoring.CinemaEventUpload;
 +import com.fongmi.android.tv.monitoring.CinemaMonitoring;
++import com.fongmi.android.tv.utils.PermissionUtil;
  import com.github.catvod.crawler.diagnostics.DiagnosticLog;
  import com.google.android.material.dialog.MaterialAlertDialogBuilder;
  import com.google.android.material.textfield.TextInputEditText;
-@@ -46,15 +47,33 @@ public final class MaintenanceDialog {
+@@ -46,15 +49,43 @@ public final class MaintenanceDialog {
  
      public static void show(FragmentActivity activity) {
          String[] items = {activity.getString(R.string.maintenance_diagnostics),
@@ -9427,9 +9458,19 @@ index 3a86c6aa1fe257e00fa600499661adc85b4f3856..1e491a66a4bb05db91b8c010c8e38121
      }
  
 +    private static void reportPlaybackProblem(FragmentActivity activity) {
++        if (CinemaEventUpload.configured() && !PermissionUtil.hasLocalNetwork(activity)) {
++            PermissionUtil.requestLocalNetwork(activity, granted -> runDiagnosticUpload(activity, granted));
++        } else {
++            runDiagnosticUpload(activity, true);
++        }
++    }
++
++    private static void runDiagnosticUpload(FragmentActivity activity, boolean hasLocalNetwork) {
 +        work(activity, () -> CinemaMonitoring.uploadDiagnosticLogs(activity), result -> {
 +            if (result.buglySent && result.nasSent) {
 +                Notify.show(R.string.cinema_monitor_upload_both);
++            } else if (result.buglySent && result.nasConfigured && !hasLocalNetwork) {
++                Notify.show(R.string.cinema_monitor_upload_bugly_nas_perm);
 +            } else if (result.buglySent && result.nasConfigured) {
 +                Notify.show(R.string.cinema_monitor_upload_bugly_nas_fail);
 +            } else if (result.buglySent) {
@@ -10072,6 +10113,74 @@ index b26b08324955c25c40f0bfdae9f8a02cf9f888f7..4321dd181e0c90e73f2bba3fd0a5ec12
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/com/fongmi/android/tv/utils/PermissionUtil.java b/app/src/main/java/com/fongmi/android/tv/utils/PermissionUtil.java
+index 1672ccd1edfb529da88a7df0d0fcbf608c6e680b..c383525cfe2cddee3ceef3ecd3b3d241b83696ab 100644
+--- a/app/src/main/java/com/fongmi/android/tv/utils/PermissionUtil.java
++++ b/app/src/main/java/com/fongmi/android/tv/utils/PermissionUtil.java
+@@ -1,23 +1,42 @@
+ package com.fongmi.android.tv.utils;
+ 
+ import android.Manifest;
++import android.content.Context;
+ import android.content.Intent;
++import android.content.pm.PackageManager;
+ import android.net.Uri;
+ import android.os.Build;
+ import android.os.Environment;
+ import android.provider.Settings;
+ 
++import androidx.core.content.ContextCompat;
+ import androidx.fragment.app.Fragment;
+ import androidx.fragment.app.FragmentActivity;
+ 
+ import com.fongmi.android.tv.impl.PermissionCallback;
++import com.fongmi.android.tv.monitoring.CinemaEventUpload;
+ import com.permissionx.guolindev.PermissionMediator;
+ import com.permissionx.guolindev.PermissionX;
+ 
++import java.util.ArrayList;
++import java.util.List;
+ import java.util.function.Consumer;
+ 
+ public class PermissionUtil {
+ 
++    public static boolean hasLocalNetwork(Context context) {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return true;
++        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED;
++    }
++
++    public static void requestLocalNetwork(FragmentActivity activity, Consumer<Boolean> callback) {
++        if (hasLocalNetwork(activity)) callback.accept(true);
++        else post(activity, () -> PermissionX.init(activity).permissions(Manifest.permission.ACCESS_LOCAL_NETWORK).request(new PermissionCallback(granted -> {
++            if (granted) CinemaEventUpload.flushNow(false);
++            callback.accept(granted);
++        })));
++    }
++
+     public static void requestAudio(FragmentActivity activity, Consumer<Boolean> callback) {
+         if (isGranted(activity, Manifest.permission.RECORD_AUDIO)) callback.accept(true);
+         else post(activity, () -> PermissionX.init(activity).permissions(Manifest.permission.RECORD_AUDIO).request(new PermissionCallback(callback)));
+@@ -37,9 +56,17 @@ public class PermissionUtil {
+     }
+ 
+     public static void requestNotify(FragmentActivity activity) {
+-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+-        if (isGranted(activity, PermissionX.permission.POST_NOTIFICATIONS)) return;
+-        post(activity, () -> PermissionX.init(activity).permissions(PermissionX.permission.POST_NOTIFICATIONS).request(new PermissionCallback()));
++        List<String> missing = new ArrayList<>();
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isGranted(activity, PermissionX.permission.POST_NOTIFICATIONS)) {
++            missing.add(PermissionX.permission.POST_NOTIFICATIONS);
++        }
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && !hasLocalNetwork(activity)) {
++            missing.add(Manifest.permission.ACCESS_LOCAL_NETWORK);
++        }
++        if (missing.isEmpty()) return;
++        post(activity, () -> PermissionX.init(activity).permissions(missing).request(new PermissionCallback(allGranted -> {
++            if (hasLocalNetwork(activity)) CinemaEventUpload.flushNow(false);
++        })));
+     }
+ 
+     private static void requestFile(PermissionMediator mediator, boolean requestAllFiles, Consumer<Boolean> callback) {
 diff --git a/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java b/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java
 index 1210498bb7c88e57dc63820b0f1e125b5ba66b53..0786f2366101bd5e3d1199d10ba96079cf158b61 100644
 --- a/app/src/main/java/com/fongmi/android/tv/utils/TmdbLogoHelper.java
@@ -11177,6 +11286,51 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mClock.stop().start();
          setAudioOnly(false);
          setStop(false);
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/ChannelAdapter.java b/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/ChannelAdapter.java
+index 95df700cd5221c09d1d6e16121a9e3b473d88c41..4adf25c6559d373490f75591f6ec155f36d17490 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/ChannelAdapter.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/ChannelAdapter.java
+@@ -6,9 +6,9 @@ import android.view.ViewGroup;
+ import androidx.annotation.NonNull;
+ import androidx.recyclerview.widget.RecyclerView;
+ 
+-import com.bumptech.glide.Glide;
+ import com.fongmi.android.tv.bean.Channel;
+ import com.fongmi.android.tv.databinding.AdapterChannelBinding;
++import com.fongmi.android.tv.utils.ImgUtil;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -84,7 +84,7 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.ViewHold
+ 
+     @Override
+     public void onViewRecycled(@NonNull ViewHolder holder) {
+-        Glide.with(holder.binding.logo).clear(holder.binding.logo);
++        ImgUtil.clear(holder.binding.logo);
+     }
+ 
+     public class ViewHolder extends RecyclerView.ViewHolder {
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/SearchAdapter.java b/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/SearchAdapter.java
+index eef839a0a964b31a3b4879babd173471ca85ce7b..e7d15b3bf26f5258361b35346ea98999cb0e2a75 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/SearchAdapter.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/adapter/SearchAdapter.java
+@@ -6,7 +6,6 @@ import android.view.ViewGroup;
+ import androidx.annotation.NonNull;
+ import androidx.recyclerview.widget.RecyclerView;
+ 
+-import com.bumptech.glide.Glide;
+ import com.fongmi.android.tv.bean.Vod;
+ import com.fongmi.android.tv.databinding.AdapterSearchBinding;
+ import com.fongmi.android.tv.utils.ImgUtil;
+@@ -67,7 +66,7 @@ public class SearchAdapter extends BaseDiffAdapter<Vod, SearchAdapter.ViewHolder
+ 
+     @Override
+     public void onViewRecycled(@NonNull ViewHolder holder) {
+-        Glide.with(holder.binding.image).clear(holder.binding.image);
++        ImgUtil.clear(holder.binding.image);
+     }
+ 
+     public class ViewHolder extends RecyclerView.ViewHolder {
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java
 index 27f03860f60860c9783b3327e211af856622af9a..e32355dea4adc5e5f2f1959aad459e009ee7473e 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/base/BaseActivity.java
@@ -12155,6 +12309,66 @@ index 79371ef35ae321ee28cd7e5f1e4871bd95c6fffd..e56cd0691090cea1e32cabfcf53fe2de
          @Override
          public void destroyItem(@NonNull ViewGroup container, int position, @NonNull Object object) {
          }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodListHolder.java b/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodListHolder.java
+index 67cac95d374cb8583f08c9bedb297cb245f2800e..430261879497faba8ef7c46fe6f43874802a31a3 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodListHolder.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodListHolder.java
+@@ -2,7 +2,6 @@ package com.fongmi.android.tv.ui.holder;
+ 
+ import androidx.annotation.NonNull;
+ 
+-import com.bumptech.glide.Glide;
+ import com.fongmi.android.tv.bean.Vod;
+ import com.fongmi.android.tv.databinding.AdapterVodListBinding;
+ import com.fongmi.android.tv.ui.adapter.VodAdapter;
+@@ -33,6 +32,6 @@ public class VodListHolder extends BaseVodHolder {
+ 
+     @Override
+     public void unbind() {
+-        Glide.with(binding.image).clear(binding.image);
++        ImgUtil.clear(binding.image);
+     }
+ }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodOvalHolder.java b/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodOvalHolder.java
+index 1edf430000a127a0574ec7b6628d767231022605..b75c17ef532e26e3753282c429bd81fa551547e8 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodOvalHolder.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodOvalHolder.java
+@@ -2,7 +2,6 @@ package com.fongmi.android.tv.ui.holder;
+ 
+ import androidx.annotation.NonNull;
+ 
+-import com.bumptech.glide.Glide;
+ import com.fongmi.android.tv.bean.Vod;
+ import com.fongmi.android.tv.databinding.AdapterVodOvalBinding;
+ import com.fongmi.android.tv.ui.adapter.VodAdapter;
+@@ -37,6 +36,6 @@ public class VodOvalHolder extends BaseVodHolder {
+ 
+     @Override
+     public void unbind() {
+-        Glide.with(binding.image).clear(binding.image);
++        ImgUtil.clear(binding.image);
+     }
+ }
+diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java b/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java
+index e5576e3d0141d17d1a3d50d6a5128655ec2e8500..52c876492438217c8755ec3cfb79e27188e0b316 100644
+--- a/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java
++++ b/app/src/mobile/java/com/fongmi/android/tv/ui/holder/VodRectHolder.java
+@@ -2,7 +2,6 @@ package com.fongmi.android.tv.ui.holder;
+ 
+ import androidx.annotation.NonNull;
+ 
+-import com.bumptech.glide.Glide;
+ import com.fongmi.android.tv.bean.Vod;
+ import com.fongmi.android.tv.databinding.AdapterVodRectBinding;
+ import com.fongmi.android.tv.ui.adapter.VodAdapter;
+@@ -43,6 +42,6 @@ public class VodRectHolder extends BaseVodHolder {
+ 
+     @Override
+     public void unbind() {
+-        Glide.with(binding.image).clear(binding.image);
++        ImgUtil.clear(binding.image);
+     }
+ }
 diff --git a/app/src/mobile/res/layout/adapter_subtitle_search.xml b/app/src/mobile/res/layout/adapter_subtitle_search.xml
 index 05850a18323c724d1c2bca5019ca9a8a1fde0586..50f102421de872d12a58a07c865e6e304fa7a03f 100644
 --- a/app/src/mobile/res/layout/adapter_subtitle_search.xml

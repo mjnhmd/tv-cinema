@@ -1,17 +1,37 @@
 package com.fongmi.android.tv.api.config;
 
+import android.content.Intent;
+import android.util.Base64;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.bean.Channel;
 import com.fongmi.android.tv.bean.Config;
+import com.fongmi.android.tv.bean.Result;
+import com.fongmi.android.tv.bean.Style;
+import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.databinding.AdapterVodOvalBinding;
+import com.fongmi.android.tv.databinding.AdapterVodRectBinding;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.UpdateListener;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.ui.activity.FolderActivity;
+import com.fongmi.android.tv.ui.adapter.ChannelAdapter;
+import com.fongmi.android.tv.ui.adapter.SearchAdapter;
+import com.fongmi.android.tv.ui.adapter.VodAdapter;
 import com.fongmi.android.tv.ui.dialog.UpdateDialog;
+import com.fongmi.android.tv.ui.holder.VodOvalHolder;
+import com.fongmi.android.tv.ui.holder.VodRectHolder;
 import com.github.catvod.utils.Prefers;
+import okhttp3.mockwebserver.Dispatcher;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.RecordedRequest;
+import okio.Buffer;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -111,5 +131,63 @@ public final class CinemaMobileUiAndroidTest {
                 "Bottom navigation stays visible after theme recreation");
         assertEquals("Theme recreate must preserve VodConfig URL", support.configUrl, VodConfig.get().getConfig().getUrl());
         assertFalse("Theme recreate must not clear VodConfig sites", VodConfig.get().getSites().isEmpty());
+    }
+
+    @Test public void phoneFolderDestroyAndRecycledHoldersSurviveDestroyedActivity() throws Exception {
+        byte[] png = Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", Base64.DEFAULT);
+        String posterUrl = support.url("/poster.png");
+        support.server.setDispatcher(new Dispatcher() {
+            @Override public MockResponse dispatch(RecordedRequest request) {
+                String path = request.getPath();
+                if (path != null && path.startsWith("/poster.png")) {
+                    return new MockResponse().setHeader("Content-Type", "image/png").setBody(new Buffer().write(png));
+                }
+                if (path != null && path.startsWith("/api")) {
+                    String json = "{\"page\":1,\"pagecount\":1,\"limit\":20,\"total\":2,\"list\":["
+                            + "{\"vod_id\":\"f1\",\"vod_name\":\"文件夹测试1\",\"vod_pic\":\"" + posterUrl + "\",\"vod_remarks\":\"HD\"},"
+                            + "{\"vod_id\":\"f2\",\"vod_name\":\"文件夹测试2\",\"vod_pic\":\"" + posterUrl + "\",\"vod_remarks\":\"4K\"}"
+                            + "]}";
+                    return new MockResponse().setHeader("Content-Type", "application/json").setBody(json);
+                }
+                return new MockResponse().setResponseCode(404);
+            }
+        });
+        Vod root = new Vod();
+        root.setId("folder-root");
+        root.setName("测试文件夹");
+        Intent intent = new Intent(support.instrumentation.getTargetContext(), FolderActivity.class)
+                .putExtra("key", "mobile-fixture")
+                .putExtra("result", Result.folder(root))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        FolderActivity folder = (FolderActivity) support.instrumentation.startActivitySync(intent);
+        support.await(() -> device.hasObject(By.text("文件夹测试1")), "Folder list renders VodListHolder items");
+        support.instrumentation.waitForIdleSync();
+
+        // Closing FolderActivity triggers TypeFragment.onDestroyView -> recycler.setAdapter(null) -> VodListHolder.unbind().
+        support.main(folder::finish);
+        support.await(folder::isDestroyed, "FolderActivity finishes and destroys without Glide destroyed-activity crash");
+
+        // Verify the remaining mobile view holders/adapters also clear safely on a destroyed Activity context.
+        support.main(() -> {
+            LayoutInflater inflater = LayoutInflater.from(folder);
+            FrameLayout parent = new FrameLayout(folder);
+            VodAdapter.OnClickListener vodListener = new VodAdapter.OnClickListener() {
+                @Override public void onItemClick(Vod item) { }
+                @Override public boolean onLongClick(Vod item) { return false; }
+            };
+            VodOvalHolder ovalHolder = new VodOvalHolder(AdapterVodOvalBinding.inflate(inflater, parent, false), vodListener);
+            ovalHolder.unbind();
+            VodRectHolder rectHolder = new VodRectHolder(AdapterVodRectBinding.inflate(inflater, parent, false), vodListener);
+            rectHolder.unbind();
+            SearchAdapter searchAdapter = new SearchAdapter(item -> { });
+            SearchAdapter.ViewHolder searchHolder = searchAdapter.onCreateViewHolder(parent, 0);
+            searchAdapter.onViewRecycled(searchHolder);
+            ChannelAdapter channelAdapter = new ChannelAdapter(new ChannelAdapter.OnClickListener() {
+                @Override public void onItemClick(Channel item) { }
+                @Override public boolean onLongClick(Channel item) { return false; }
+            });
+            ChannelAdapter.ViewHolder channelHolder = channelAdapter.onCreateViewHolder(parent, 0);
+            channelAdapter.onViewRecycled(channelHolder);
+        });
     }
 }

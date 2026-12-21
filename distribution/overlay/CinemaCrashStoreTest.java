@@ -17,6 +17,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.fongmi.android.tv.ui.activity.CrashActivity;
+
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -129,5 +131,25 @@ public final class CinemaCrashStoreTest {
         File[] after = dir.listFiles((d, name) -> name.startsWith("crash_") && name.endsWith(".log"));
         assertNotNull(after);
         assertEquals(0, after.length);
+    }
+
+    @Test
+    public void crashActivitySuppressesNextHomeLoadOnlyWhenLastActivityIsHome() {
+        String folderCrashLog = ""
+                + "2026-12-22 01:28:11: HomeActivity created\n"
+                + "2026-12-22 01:28:11: HomeActivity resumed\n"
+                + "2026-12-22 01:29:12: SearchActivity resumed\n"
+                + "2026-12-22 01:29:13: FolderActivity destroyed\n\n";
+        assertFalse("Crash in FolderActivity must not wipe HomeActivity content on restart",
+                CrashActivity.shouldSuppressNextHomeLoad(folderCrashLog));
+
+        String homeCrashLog = ""
+                + "2026-12-22 01:28:11: HomeActivity created\n"
+                + "2026-12-22 01:28:11: HomeActivity resumed\n";
+        assertTrue("Direct HomeActivity crash should still engage one-shot safe mode",
+                CrashActivity.shouldSuppressNextHomeLoad(homeCrashLog));
+
+        assertFalse(CrashActivity.shouldSuppressNextHomeLoad(""));
+        assertFalse(CrashActivity.shouldSuppressNextHomeLoad(null));
     }
 }
