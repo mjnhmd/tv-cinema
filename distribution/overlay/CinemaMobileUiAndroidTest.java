@@ -21,6 +21,7 @@ import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.UpdateListener;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.activity.FolderActivity;
+import com.fongmi.android.tv.ui.activity.VideoActivity;
 import com.fongmi.android.tv.ui.adapter.ChannelAdapter;
 import com.fongmi.android.tv.ui.adapter.SearchAdapter;
 import com.fongmi.android.tv.ui.adapter.VodAdapter;
@@ -189,5 +190,54 @@ public final class CinemaMobileUiAndroidTest {
             ChannelAdapter.ViewHolder channelHolder = channelAdapter.onCreateViewHolder(parent, 0);
             channelAdapter.onViewRecycled(channelHolder);
         });
+    }
+
+    @Test public void phoneCollectDetailFailureStaysOnDetailWithSwitchSourceAction() throws Exception {
+        String pkg = support.instrumentation.getTargetContext().getPackageName();
+        support.server.setDispatcher(new Dispatcher() {
+            @Override public MockResponse dispatch(RecordedRequest request) {
+                String path = request.getPath();
+                if (path != null && path.contains("ids=broken-1")) {
+                    return new MockResponse().setHeader("Content-Type", "application/json").setBody("{\"list\":[]}");
+                }
+                if (path != null && path.contains("ids=working-2")) {
+                    String detail = "{\"list\":[{\"vod_id\":\"working-2\",\"vod_name\":\"备用源测试片\","
+                            + "\"vod_play_from\":\"测试线路\",\"vod_play_url\":\"第1集$http://127.0.0.1:1/test.mp4\"}]}";
+                    return new MockResponse().setHeader("Content-Type", "application/json").setBody(detail);
+                }
+                return new MockResponse().setHeader("Content-Type", "application/json").setBody("{\"list\":[]}");
+            }
+        });
+        Vod fallback = new Vod();
+        fallback.setSite(VodConfig.get().getSite("mobile-fixture"));
+        fallback.setId("working-2");
+        fallback.setName("备用源测试片");
+        java.util.ArrayList<Vod> candidates = new java.util.ArrayList<>();
+        candidates.add(fallback);
+
+        Intent intent = new Intent(support.instrumentation.getTargetContext(), VideoActivity.class)
+                .putExtra("key", "mobile-fixture")
+                .putExtra("id", "broken-1")
+                .putExtra("name", "备用源测试片")
+                .putExtra("collect", true)
+                .putParcelableArrayListExtra("sources", candidates)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        VideoActivity video = (VideoActivity) support.instrumentation.startActivitySync(intent);
+        try {
+            support.await(() -> device.hasObject(By.res(pkg, "detailEmptySwitch")),
+                    "Empty detail failure card with switch-source button must stay visible instead of finishing");
+            assertFalse("VideoActivity must NOT finish silently on collect detail failure",
+                    support.read(() -> video.isFinishing() || video.isDestroyed()));
+            assertTrue(device.hasObject(By.res(pkg, "detailEmptyRetry")));
+            assertTrue(device.hasObject(By.res(pkg, "detailEmptyBack")));
+            device.takeScreenshot(new File(support.activity.getExternalFilesDir(null), "cinema-mobile-detail-empty.png"));
+
+            device.findObject(By.res(pkg, "detailEmptySwitch")).click();
+            support.await(() -> device.hasObject(By.text("测试线路")),
+                    "Tapping 一键换源 switches to candidate source and renders detail flags");
+        } finally {
+            support.main(video::finish);
+            support.instrumentation.waitForIdleSync();
+        }
     }
 }

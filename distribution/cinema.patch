@@ -7969,18 +7969,19 @@ index 61902bb6086fc2427c7187f6a9e640eb7bb8eec8..b71f67a0583749a60fc5020129561b7f
      }
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/model/SiteViewModel.java b/app/src/main/java/com/fongmi/android/tv/model/SiteViewModel.java
-index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a7f3cbf86c43894316b8f0679b8be8c82b1fbe6a 100644
+index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a5fe0cd92753d122caa71d8d2e538f4782df1d6d 100644
 --- a/app/src/main/java/com/fongmi/android/tv/model/SiteViewModel.java
 +++ b/app/src/main/java/com/fongmi/android/tv/model/SiteViewModel.java
-@@ -14,6 +14,7 @@ import com.fongmi.android.tv.bean.Config;
+@@ -14,6 +14,8 @@ import com.fongmi.android.tv.bean.Config;
  import com.fongmi.android.tv.bean.Site;
  import com.fongmi.android.tv.exception.ExtractException;
  import com.fongmi.android.tv.event.RefreshEvent;
++import com.fongmi.android.tv.monitoring.CinemaEventLog;
 +import com.fongmi.android.tv.monitoring.CinemaSourceSpan;
  import com.fongmi.android.tv.player.extractor.Source;
  import com.fongmi.android.tv.source.health.SourceHealthManager;
  import com.fongmi.android.tv.ui.dialog.SourceActionUi;
-@@ -41,6 +42,7 @@ public class SiteViewModel extends ViewModel {
+@@ -41,6 +43,7 @@ public class SiteViewModel extends ViewModel {
      private Config homeConfig;
      private Site homeSite;
      private boolean loadingHome;
@@ -7988,7 +7989,7 @@ index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a7f3cbf86c43894316b8f0679b8be8c8
  
      public SiteViewModel() {
          result = new MutableLiveData<>();
-@@ -75,6 +77,7 @@ public class SiteViewModel extends ViewModel {
+@@ -75,6 +78,7 @@ public class SiteViewModel extends ViewModel {
          cancelAction();
          searches.stop();
          tasks.cancelAll();
@@ -7996,7 +7997,7 @@ index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a7f3cbf86c43894316b8f0679b8be8c8
          search.setValue(null);
          result.setValue(null);
          player.setValue(null);
-@@ -215,7 +218,19 @@ public class SiteViewModel extends ViewModel {
+@@ -215,7 +219,26 @@ public class SiteViewModel extends ViewModel {
  
      public void playerContent(String key, String flag, String id) {
          Source.ResolveRequest request = Source.get().beginResolve();
@@ -8006,10 +8007,17 @@ index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a7f3cbf86c43894316b8f0679b8be8c8
 +        playerSpan = span;
 +        tasks.execute(TaskType.PLAYER, Constant.TIMEOUT_VOD, () -> SiteApi.playerContent(request, key, flag, id),
 +                value -> {
-+                    span.finish(value != null && !value.hasMsg() && !value.getRealUrl().isEmpty());
++                    boolean ok = value != null && !value.hasMsg() && !value.getRealUrl().isEmpty();
++                    span.finish(ok);
++                    if (!ok) {
++                        CinemaEventLog.event("source", "playurl empty", "site=" + key + " flag=" + flag
++                                + (value != null && value.hasMsg() ? " msg=" + value.getMsg() : ""));
++                    }
 +                    player.setValue(value);
 +                }, error -> {
 +                    span.finish(false);
++                    CinemaEventLog.event("source", "playurl fail", "site=" + key + " flag=" + flag
++                            + " err=" + CinemaEventLog.safeError(error));
 +                    if (error instanceof ExtractException) player.setValue(Result.error(error.getMessage()));
 +                    else player.setValue(Result.empty());
 +                    error.printStackTrace();
@@ -8017,7 +8025,7 @@ index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a7f3cbf86c43894316b8f0679b8be8c8
      }
  
      public void searchContent(Site site, String keyword, boolean quick, String page) {
-@@ -224,9 +239,13 @@ public class SiteViewModel extends ViewModel {
+@@ -224,9 +247,13 @@ public class SiteViewModel extends ViewModel {
      }
  
      public void searchContent(List<Site> sites, String keyword, boolean quick) {
@@ -8032,7 +8040,25 @@ index a8d8e8d3bd91c13679f1883a7f82705e964c4a5a..a7f3cbf86c43894316b8f0679b8be8c8
      }
  
      /** Uses the same global concurrency budget and generation cancellation as ordinary search. */
-@@ -274,6 +293,7 @@ public class SiteViewModel extends ViewModel {
+@@ -243,9 +270,17 @@ public class SiteViewModel extends ViewModel {
+             finally { attempt.finish(); }
+         }, value -> {
+             attempt.complete(value, null);
++            if (phase == SourceHealthManager.Phase.DETAIL && (value == null || value.getList().isEmpty())) {
++                CinemaEventLog.event("source", "detail empty", "site=" + siteKey
++                        + (value != null && value.hasMsg() ? " msg=" + value.getMsg() : ""));
++            }
+             result.setValue(value);
+         }, error -> {
+             attempt.complete(null, error);
++            if (phase == SourceHealthManager.Phase.DETAIL) {
++                CinemaEventLog.event("source", "detail fail", "site=" + siteKey
++                        + " err=" + CinemaEventLog.safeError(error));
++            }
+             if (error instanceof ExtractException) result.setValue(Result.error(error.getMessage()));
+             else result.setValue(Result.empty());
+             error.printStackTrace();
+@@ -274,6 +309,7 @@ public class SiteViewModel extends ViewModel {
          cancelAction();
          stopSearch();
          tasks.cancelAll();
@@ -8161,10 +8187,10 @@ index 7d962935b58c24adac71b2fc9e3d5adab85e0439..eb82ded467f638a33cb9d77202f9c91f
      }
  
 diff --git a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodFallbackPolicy.java b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodFallbackPolicy.java
-index c67bb45fb9d67ecf998fb5ca3c5d0b795c29065e..9308f53ec57e530f897c46df7155b168ac25735f 100644
+index c67bb45fb9d67ecf998fb5ca3c5d0b795c29065e..6353c012b7defd4bd62fab8e122a009764d8bae1 100644
 --- a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodFallbackPolicy.java
 +++ b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodFallbackPolicy.java
-@@ -48,6 +48,7 @@ public class VodFallbackPolicy {
+@@ -48,10 +48,12 @@ public class VodFallbackPolicy {
      }
  
      public void search(String keyword, boolean autoFallback) {
@@ -8172,7 +8198,12 @@ index c67bb45fb9d67ecf998fb5ca3c5d0b795c29065e..9308f53ec57e530f897c46df7155b168
          state.setSearchKeyword(keyword);
          state.setAutoFallback(autoFallback);
          state.setSelectFirstSource(autoFallback);
-@@ -59,7 +60,7 @@ public class VodFallbackPolicy {
+         host.onSearchStarted(keyword);
++        if (autoFallback) host.onDetailFallbackScheduled();
+         host.requestSearch(getSearchableSites(), keyword);
+     }
+ 
+@@ -59,7 +61,7 @@ public class VodFallbackPolicy {
          List<Vod> items = new ArrayList<>(result.getList());
          items.removeIf(this::mismatch);
          if (SourceSelectionSetting.getMode() == SourceSelectionMode.SMART) aggregator.mergeInto(state.getSources(), items);
@@ -8181,7 +8212,20 @@ index c67bb45fb9d67ecf998fb5ca3c5d0b795c29065e..9308f53ec57e530f897c46df7155b168
          host.renderSources(state.getSources());
          if (state.isSelectFirstSource()) nextSource();
          if (items.isEmpty()) return;
-@@ -125,17 +126,16 @@ public class VodFallbackPolicy {
+@@ -87,8 +89,10 @@ public class VodFallbackPolicy {
+     }
+ 
+     private void fallbackToNextSource(boolean force) {
+-        if (!state.hasSources()) search(host.getVodName(), true);
+-        else if (state.isAutoFallback() || force) nextSource();
++        if (!state.hasSources()) {
++            if (host.getVodName().isEmpty()) host.renderEmptyDetail();
++            else search(host.getVodName(), true);
++        } else if (state.isAutoFallback() || force) nextSource();
+     }
+ 
+     private void nextSource() {
+@@ -125,17 +129,16 @@ public class VodFallbackPolicy {
      }
  
      private boolean mismatch(Vod item) {
@@ -8272,7 +8316,7 @@ index f4b0097638c61bc18622d5ccf2f5806158520a14..50be06e69b43eaadcc1d4282a9333dff
      }
  }
 diff --git a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
-index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb39f38719d 100644
+index 39e003c9f27072fc80bb242a030d10a5d640063a..bb4d45033fe5f808c3b9e91bfb8d3ddd8bf4cff0 100644
 --- a/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
 +++ b/app/src/main/java/com/fongmi/android/tv/playback/vod/VodPlaybackController.java
 @@ -10,17 +10,24 @@ import com.fongmi.android.tv.bean.History;
@@ -8324,7 +8368,20 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          stopCommunitySkip();
          clearPreload();
          endingPolicy.reset();
-@@ -111,6 +128,7 @@ public class VodPlaybackController {
+@@ -105,12 +122,17 @@ public class VodPlaybackController {
+     }
+ 
+     public void onDetailResult(Result result) {
+-        if (result.getList().isEmpty()) detailEmpty(result.hasMsg());
+-        else detailLoaded(result.getVod());
+-        host.showDetailMessage(result.getMsg());
++        if (result.getList().isEmpty()) {
++            if (result.hasMsg()) host.showDetailMessage(result.getMsg());
++            detailEmpty(result.hasMsg());
++        } else {
++            detailLoaded(result.getVod());
++            host.showDetailMessage(result.getMsg());
++        }
      }
  
      public void onPlayerResult(Result result) {
@@ -8332,7 +8389,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          VodPlayRequest request = state.getPendingRequest();
          if (request == null) request = currentRequest();
          if (cannotApply(result, request)) return;
-@@ -118,11 +136,12 @@ public class VodPlaybackController {
+@@ -118,11 +140,12 @@ public class VodPlaybackController {
      }
  
      public boolean isCurrentResult(Result result) {
@@ -8346,7 +8403,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          VodPlayRequest request = state.getPlayingRequest();
          Result result = state.getQuality();
          if (cannotApply(result, request)) return;
-@@ -141,6 +160,8 @@ public class VodPlaybackController {
+@@ -141,6 +164,8 @@ public class VodPlaybackController {
          if (result.hasDesc()) host.renderDescription(result.getDesc());
          if (result.hasArtwork()) host.renderArtwork(result.getArtwork());
          Long sourcePosition = historyPolicy.acceptedResultPosition(state.getHistory(), result.getPosition());
@@ -8355,7 +8412,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          if (sourcePosition != null) state.getHistory().setPosition(sourcePosition);
          boolean live = result.getTimeshift() != null && result.getTimeshift().isValid(System.currentTimeMillis());
          startPlayback(result, live ? C.TIME_UNSET : startPositionMs());
-@@ -168,6 +189,7 @@ public class VodPlaybackController {
+@@ -168,6 +193,7 @@ public class VodPlaybackController {
          boolean live = result.getTimeshift() != null && result.getTimeshift().isValid(System.currentTimeMillis());
          if (live) stopCommunitySkip();
          else communitySkip.prepare(state.getMedia(), state.getHistory(), state.getEpisode());
@@ -8363,7 +8420,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          host.startPlayback(result, state.isUseParse(), startPositionMs, state.getHistory(), state.getEpisode());
      }
  
-@@ -182,9 +204,10 @@ public class VodPlaybackController {
+@@ -182,9 +208,10 @@ public class VodPlaybackController {
      private void selectFlag(Flag item, boolean force) {
          if (!state.hasFlags()) return;
          Flag selected = resolveFlag(item);
@@ -8375,7 +8432,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          seamless(selected);
      }
  
-@@ -198,8 +221,11 @@ public class VodPlaybackController {
+@@ -198,8 +225,11 @@ public class VodPlaybackController {
      public void selectEpisode(Episode item) {
          if (!state.hasFlags() || item == null) return;
          boolean explicit = !host.getVodPlayId().isEmpty();
@@ -8387,7 +8444,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          state.setEpisodeTarget(EpisodeTarget.of(item, state.getMediaSeason()));
          Flag selected = state.getFlag();
          for (Flag flag : state.getFlags()) flag.toggle(flag == selected, item);
-@@ -228,12 +254,27 @@ public class VodPlaybackController {
+@@ -228,12 +258,27 @@ public class VodPlaybackController {
          if (items.isEmpty()) return;
          if (!state.hasFlags()) {
              state.setFlags(items);
@@ -8415,7 +8472,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      }
  
      public void selectSource(Vod item) {
-@@ -247,15 +288,65 @@ public class VodPlaybackController {
+@@ -247,15 +292,65 @@ public class VodPlaybackController {
  
      private void switchSource(Vod item, boolean autoFallback) {
          clearPreload();
@@ -8484,7 +8541,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      public void search(String keyword, boolean autoFallback) {
          fallbackPolicy.search(keyword, autoFallback);
      }
-@@ -265,6 +356,7 @@ public class VodPlaybackController {
+@@ -265,6 +360,7 @@ public class VodPlaybackController {
      }
  
      public void playbackError(String msg) {
@@ -8492,7 +8549,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          stopCommunitySkip();
          if (state.getMedia() != null && SourceSelectionSetting.getMode() == SourceSelectionMode.SMART) reliability.recordFailure(state.getMedia());
          host.resetPlaybackForError(msg);
-@@ -306,6 +398,12 @@ public class VodPlaybackController {
+@@ -306,6 +402,12 @@ public class VodPlaybackController {
          requestPlayer(state.getFlag(), state.getEpisode());
      }
  
@@ -8505,7 +8562,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      public void nextEpisode(boolean notify) {
          if (state.getHistory() != null && state.getHistory().isRevPlay()) prevEpisode(notify, true);
          else nextEpisode(notify, false);
-@@ -440,11 +538,11 @@ public class VodPlaybackController {
+@@ -440,11 +542,11 @@ public class VodPlaybackController {
      }
  
      public void setOpening(long opening) {
@@ -8518,7 +8575,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      }
  
      public void setEnding(long ending) {
-@@ -473,10 +571,25 @@ public class VodPlaybackController {
+@@ -473,16 +575,31 @@ public class VodPlaybackController {
      }
  
      private void detailEmpty(boolean finish) {
@@ -8544,7 +8601,14 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          if (SourceSelectionSetting.getMode() == SourceSelectionMode.SMART && state.isAutoFallback()) {
              fallbackPolicy.emptyDetail();
              return;
-@@ -493,20 +606,48 @@ public class VodPlaybackController {
+         }
+         if (host.isFromCollect() || finish) {
+-            host.finishVod();
++            host.renderEmptyDetail();
+         } else if (host.getVodName().isEmpty()) {
+             host.renderEmptyDetail();
+         } else {
+@@ -493,20 +610,48 @@ public class VodPlaybackController {
      }
  
      private void detailLoaded(Vod item) {
@@ -8593,7 +8657,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          if (!host.getVodPlayId().isEmpty()) {
              SmartSourceSelector.FlagSelection selection = host.getVodPlayName().isEmpty()
                      ? SmartSourceSelector.selectExplicitEpisode(item, host.getVodPlayId(), state.getHistory().getVodFlag())
-@@ -522,15 +663,29 @@ public class VodPlaybackController {
+@@ -522,15 +667,29 @@ public class VodPlaybackController {
              return;
          }
          if (item.getFlags().isEmpty()) {
@@ -8627,7 +8691,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
                  fallbackPolicy.emptyFlag();
                  return;
              } else {
-@@ -540,6 +695,39 @@ public class VodPlaybackController {
+@@ -540,6 +699,39 @@ public class VodPlaybackController {
          }
      }
  
@@ -8667,7 +8731,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      private void showMissingEpisode() {
          requestedEpisodeMissing = true;
          clearPreload();
-@@ -553,6 +741,9 @@ public class VodPlaybackController {
+@@ -553,6 +745,9 @@ public class VodPlaybackController {
      }
  
      private void requestPlayer(Flag flag, Episode episode) {
@@ -8677,7 +8741,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
          historyPolicy.updateEpisode(state.getHistory(), flag, episode);
          communitySkipEnabled = Setting.isCommunitySkipEnabled();
          if (host.getVodPlayId().isEmpty()) communitySkip.prepare(state.getMedia(), state.getHistory(), episode);
-@@ -576,12 +767,27 @@ public class VodPlaybackController {
+@@ -576,12 +771,27 @@ public class VodPlaybackController {
                  : EpisodeTarget.of(history.getEpisode(), state.getMediaSeason());
          Episode episode = target == null ? null : SmartSourceSelector.findEpisode(flag, target, state.getMediaSeason());
          if (episode == null && target != null && target.isUnnumbered()) episode = flag.find(history.getVodRemarks(), host.getVodMark().isEmpty());
@@ -8705,7 +8769,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      private void mergeFlag(Flag activated, Flag item) {
          Flag target = findFlag(item);
          if (target == null) {
-@@ -604,11 +810,11 @@ public class VodPlaybackController {
+@@ -604,11 +814,11 @@ public class VodPlaybackController {
      }
  
      private boolean cannotApply(Result result, VodPlayRequest request) {
@@ -8719,7 +8783,7 @@ index 39e003c9f27072fc80bb242a030d10a5d640063a..c5a9a5fb811dc7e0ef76f9b6c9b62eb3
      }
  
      private Episode getRelativeEpisode(int offset) {
-@@ -621,4 +827,22 @@ public class VodPlaybackController {
+@@ -621,4 +831,22 @@ public class VodPlaybackController {
          }
          return EpisodeNavigator.relative(episodes, current, offset);
      }
@@ -8908,10 +8972,28 @@ index bef106c381044c810ff42f2b49c4bb5821f8744f..4ae2cd7c58ae383441bcd4228bc277cb
  
      /**
 diff --git a/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java b/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java
-index 3fbbf109e44d4ba43ebe2ede0bbca0f4743b9026..abd83d8c70346aa03654771bd108fb5cf58fe9f7 100644
+index 3fbbf109e44d4ba43ebe2ede0bbca0f4743b9026..26743ad6e7d0bd9e7dfc826d98acef5d91564343 100644
 --- a/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java
 +++ b/app/src/main/java/com/fongmi/android/tv/player/mpv/MpvPlayer.java
-@@ -1251,6 +1251,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+@@ -35,6 +35,7 @@ import com.fongmi.android.tv.BuildConfig;
+ import com.fongmi.android.tv.R;
+ import com.fongmi.android.tv.bean.Sub;
+ import com.fongmi.android.tv.cache.CacheLease;
++import com.fongmi.android.tv.monitoring.CinemaEventLog;
+ import com.fongmi.android.tv.player.PlaybackSpecs;
+ import com.fongmi.android.tv.player.audio.AudioSpectrumSource;
+ import com.fongmi.android.tv.player.engine.PlayerEngine;
+@@ -1048,6 +1049,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
+                 errorCode = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED;
+             }
+ 
++            String mediaUrl = mediaItem != null && mediaItem.localConfiguration != null ? mediaItem.localConfiguration.uri.toString() : "";
++            CinemaEventLog.event("play", "mpv fail", "code=" + fileError + " err=" + errorMsg
++                    + " host=" + CinemaEventLog.safeHost(mediaUrl) + " hwdec=" + hwdecCurrent);
+             fail(new PlaybackException(msgBuilder.toString(), null, errorCode));
+             return;
+         }
+@@ -1251,6 +1255,9 @@ final class MpvPlayer extends SimpleBasePlayer implements MPVLib.EventObserver,
          if (videoSize.width <= 0 || videoSize.height <= 0) return;
          renderedFirstFrame = true;
          newlyRenderedFirstFrame = true;
@@ -9186,7 +9268,7 @@ index 216c81a331550e51667562640f8d470bda9255d4..a30d478984c4789e43751a3636affa69
  
      private void showError() {
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
-index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a4bbb77b9 100644
+index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..db00c0c60fe26ebc1b46a6687d0a5327b77d5c5d 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 +++ b/app/src/main/java/com/fongmi/android/tv/ui/activity/PlaybackActivity.java
 @@ -11,6 +11,7 @@ import android.os.Bundle;
@@ -9272,7 +9354,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
      }
  
      public void chooseOtherPlayer(CharSequence title) {
-@@ -358,10 +365,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -358,15 +365,20 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          if (!isBindingOwner() || isFinishing() || isDestroyed()) return;
          MpvLogCollector.log("PlaybackActivity", "startPlayer: key=" + key + ", resultKey=" + result.getKey() + ", flag=" + result.getFlag() + ", useParse=" + useParse + ", parse=" + result.getParse() + ", format=" + result.getFormat() + ", realUrl=" + result.getRealUrl());
          if (result.getDrm() != null && !FrameworkMediaDrm.isCryptoSchemeSupported(result.getDrm().getUUID())) {
@@ -9285,8 +9367,15 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
 +            CinemaEventLog.event("play", "error", "empty_url flag=" + result.getFlag());
              onError(ResUtil.getString(R.string.error_play_url));
          } else if (result.needParse() || useParse) {
++            CinemaEventLog.event("play", "start", "flag=" + result.getFlag() + " parse=true host=" + CinemaEventLog.safeHost(result.getRealUrl()) + " fmt=" + result.getFormat());
              updateNavigationKey();
-@@ -543,6 +553,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+             player().parse(key, result, useParse, metadata, startPositionMs);
+         } else {
++            CinemaEventLog.event("play", "start", "flag=" + result.getFlag() + " parse=false host=" + CinemaEventLog.safeHost(result.getRealUrl()) + " fmt=" + result.getFormat());
+             updateNavigationKey();
+             player().start(PlaySpec.from(result, key, metadata), timeout, startPositionMs);
+         }
+@@ -543,6 +555,7 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      private void syncPlaybackState() {
          if (!isNativePlaybackCurrent() || mController == null) return;
          getSeekView().setPlayer(mController);
@@ -9294,7 +9383,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
          attachSurface("syncPlaybackState");
          Player current = player().getPlayer();
          onPlaybackStateChanged(current.getPlaybackState());
-@@ -610,7 +621,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -610,7 +623,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
  
      private void configurePlayerView() {
          PlayerView playerView = getPlayerView();
@@ -9302,7 +9391,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
          playerView.setRender(getPlaybackRender());
          playerView.setDanmakuOkHttpClient(OkHttp.player());
          playerView.setDanmakuEnabled(DanmakuSetting.isShow());
-@@ -672,7 +682,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -672,7 +684,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      }
  
      private void detach() {
@@ -9310,7 +9399,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
          releaseController();
          releaseBinding();
      }
-@@ -716,6 +725,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -716,6 +727,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
                  reclaimRequested = false;
                  playbackEndHandled = false;
                  pendingResume = null;
@@ -9321,7 +9410,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
                  attachSurface("onPrepare");
                  onVideoSizeChanged(player().getPlayer().getVideoSize());
                  PlaybackActivity.this.onPrepare();
-@@ -726,7 +739,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -726,7 +741,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          @Override
          public void onTracksChanged() {
              if (isOwner()) {
@@ -9329,7 +9418,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
                  PlaybackActivity.this.onTracksChanged();
              }
          }
-@@ -749,7 +761,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -749,7 +763,13 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          @Override
          public void onPlayerRebuild(Player player) {
              MpvLogCollector.log("PlaybackActivity", "onPlayerRebuild: isOwner=" + isOwner() + ", player=" + player.getClass().getSimpleName());
@@ -9344,7 +9433,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
          }
  
          @Override
-@@ -789,7 +807,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -789,7 +809,6 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
          if (!isNativePlaybackCurrent()) return;
          if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED)) updateKeyIncrement();
          if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
@@ -9352,7 +9441,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
              if (isOwner()) onPlaybackPositionDiscontinuity();
          }
          if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && pendingResume != null && !pendingResume.matches(player().getPlayer())) pendingResume = null;
-@@ -810,9 +827,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -810,9 +829,10 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      @Override
      public void onIsPlayingChanged(boolean isPlaying) {
          if (!isNativePlaybackCurrent()) return;
@@ -9366,7 +9455,7 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
          onPlayingChanged(isPlaying);
      }
  
-@@ -820,10 +838,23 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
+@@ -820,10 +840,23 @@ public abstract class PlaybackActivity extends BaseActivity implements MediaCont
      public void onPlaybackStateChanged(int state) {
          if (!isNativePlaybackCurrent()) return;
          state = player().getPlayer().getPlaybackState();
@@ -9390,6 +9479,28 @@ index 507710ca8e0e1d70b6f8210de9b457717b5c0e2d..28206b74d0044e8ddccf77fc87c7fa1a
      @Override
      public void onVideoSizeChanged(@NonNull VideoSize size) {
          if (isNativePlaybackCurrent()) onSizeChanged(player().getPlayer().getVideoSize());
+diff --git a/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java b/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java
+index 04cb21cd760bc861285aa1c4dd0539ac79261bec..07d4341febd74c8e18f40372260162fbe2ab0e18 100644
+--- a/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java
++++ b/app/src/main/java/com/fongmi/android/tv/ui/custom/ProgressLayout.java
+@@ -62,6 +62,17 @@ public class ProgressLayout extends RelativeLayout {
+         addView(mEmptyView, params);
+     }
+ 
++    public void setEmptyView(View view) {
++        if (view == null || view == mEmptyView) return;
++        if (mEmptyView != null) removeView(mEmptyView);
++        mEmptyView = view;
++        mEmptyView.setTag(TAG_PROGRESS);
++        mEmptyView.setVisibility(mState == State.EMPTY ? VISIBLE : GONE);
++        LayoutParams params = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
++        params.addRule(CENTER_IN_PARENT);
++        addView(mEmptyView, params);
++    }
++
+     @Override
+     public void addView(View child, int index, ViewGroup.LayoutParams params) {
+         super.addView(child, index, params);
 diff --git a/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java b/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java
 index 76e22bf922294a66d86467f95107f42c0592099a..866e5e4e1a5411777589e654dbcc5ad367f90d05 100644
 --- a/app/src/main/java/com/fongmi/android/tv/ui/dialog/DanmakuDialog.java
@@ -10925,7 +11036,7 @@ index abd6ce36d0abbc9f598068e09cac5a99a036ec52..562ce6280749e587da5effe6e65864a4
      }
  
 diff --git a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
-index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b2508515ac39b8e 100644
+index bbf9551262cff634cd518e0872a8dd18b31ddf7b..e4631a294b8b0ab5f5eca2ccdc6a48016389c17a 100644
 --- a/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 +++ b/app/src/mobile/java/com/fongmi/android/tv/ui/activity/VideoActivity.java
 @@ -21,8 +21,10 @@ import android.widget.TextView;
@@ -10947,7 +11058,23 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
  import com.fongmi.android.tv.api.DanmakuApi;
  import com.fongmi.android.tv.api.SiteApi;
  import com.fongmi.android.tv.api.config.VodConfig;
-@@ -133,8 +134,11 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -58,6 +59,7 @@ import com.fongmi.android.tv.bean.Site;
+ import com.fongmi.android.tv.bean.Sub;
+ import com.fongmi.android.tv.bean.Vod;
+ import com.fongmi.android.tv.databinding.ActivityVideoBinding;
++import com.fongmi.android.tv.databinding.ViewDetailEmptyBinding;
+ import com.fongmi.android.tv.db.AppDatabase;
+ import com.fongmi.android.tv.event.CastEvent;
+ import com.fongmi.android.tv.event.RefreshEvent;
+@@ -120,6 +122,7 @@ import java.util.Objects;
+ public class VideoActivity extends PlaybackActivity implements Clock.Callback, CustomKeyDown.Listener, TrackDialog.Listener, ControlDialog.Listener, ParseDialog.Listener, VodPlaybackHost, FlagAdapter.OnClickListener, EpisodeAdapter.OnClickListener, QualityAdapter.OnClickListener, QuickAdapter.OnClickListener, CastDialog.Listener, InfoDialog.Listener {
+ 
+     private ActivityVideoBinding mBinding;
++    private ViewDetailEmptyBinding mEmptyBinding;
+     private ViewGroup.LayoutParams mFrameParams;
+     private Observer<Result> mObserveDetail;
+     private Observer<Result> mObservePlayer;
+@@ -133,10 +136,15 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      private ValueAnimator mAnimator;
      private CustomKeyDown mKeyDown;
      private final com.fongmi.android.tv.playback.TemporaryPlaybackSpeed temporarySpeed = new com.fongmi.android.tv.playback.TemporaryPlaybackSpeed();
@@ -10958,8 +11085,33 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
 +    private boolean manualRotate;
      private boolean useParse;
      private boolean rotate;
++    private boolean mFallbackSearchActive;
++    private String mLastDetailError = "";
      private Runnable mR1;
-@@ -403,6 +407,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     private Runnable mR2;
+     private Runnable mR3;
+@@ -354,6 +362,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         saveHistory(false);
+         if (sameVideo && !intent.hasExtra("sources") && getIntent().hasExtra("sources")) intent.putParcelableArrayListExtra("sources", getIntent().getParcelableArrayListExtra("sources"));
+         setIntent(intent);
++        mLastDetailError = "";
++        mFallbackSearchActive = false;
+         preparePlaybackIntent();
+         mVod.reset();
+         setOrient();
+@@ -366,6 +376,11 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+         ViewCompat.setOnApplyWindowInsetsListener(mBinding.getRoot(), (v, insets) -> setStatusBar(insets));
+         mKeyDown = CustomKeyDown.create(this, mBinding.player);
+         mFrameParams = mBinding.video.getLayoutParams();
++        mEmptyBinding = ViewDetailEmptyBinding.inflate(getLayoutInflater());
++        mBinding.progressLayout.setEmptyView(mEmptyBinding.getRoot());
++        mEmptyBinding.detailEmptySwitch.setOnClickListener(view -> onSwitchSourceFromEmpty());
++        mEmptyBinding.detailEmptyRetry.setOnClickListener(view -> onRetryDetail());
++        mEmptyBinding.detailEmptyBack.setOnClickListener(view -> finish());
+         mBinding.progressLayout.showProgress();
+         mBinding.swipeLayout.setEnabled(false);
+         mObserveDetail = this::onDetailObserved;
+@@ -403,6 +418,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          mBinding.control.play.setOnClickListener(view -> checkPlay());
          mBinding.control.next.setOnClickListener(view -> checkNext());
          mBinding.control.prev.setOnClickListener(view -> checkPrev());
@@ -10967,7 +11119,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mBinding.control.setting.setOnClickListener(view -> onSetting());
          mBinding.control.title.setOnLongClickListener(view -> onChange());
          mBinding.control.right.lock.setOnClickListener(view -> onLock());
-@@ -411,8 +416,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -411,8 +427,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          mBinding.control.action.text.setOnClickListener(this::onTrack);
          mBinding.control.action.audio.setOnClickListener(this::onTrack);
          mBinding.control.action.video.setOnClickListener(this::onTrack);
@@ -10976,7 +11128,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mBinding.control.action.scale.setOnClickListener(view -> onScale());
          mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
          mBinding.control.action.reset.setOnClickListener(view -> onReset());
-@@ -427,6 +430,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -427,6 +441,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          mBinding.control.action.edition.setOnClickListener(view -> onEdition());
          mBinding.control.action.chapter.setOnClickListener(view -> onChapter());
          mBinding.control.action.episodes.setOnClickListener(view -> onEpisodes());
@@ -10984,7 +11136,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mBinding.control.action.text.setOnLongClickListener(view -> onTextLong());
          mBinding.control.action.ending.setOnLongClickListener(view -> onEndingReset());
          mBinding.control.action.opening.setOnLongClickListener(view -> onOpeningReset());
-@@ -436,13 +440,36 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -436,13 +451,36 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      }
  
      private WindowInsetsCompat setStatusBar(WindowInsetsCompat insets) {
@@ -11025,7 +11177,62 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      private void setRecyclerView() {
          mBinding.flag.setHasFixedSize(true);
          mBinding.flag.setItemAnimator(null);
-@@ -799,6 +826,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -570,6 +608,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     @Override
+     public void requestDetail(String key, String id) {
++        mLastDetailError = "";
+         beginPlaybackRequest();
+         String detail = getIntent().getStringExtra("sourceDetail");
+         getIntent().removeExtra("sourceDetail");
+@@ -605,17 +644,28 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     public void requestSearch(List<Site> sites, String keyword) {
+         beginPlaybackRequest();
+         mQuickAdapter.clear();
+-        mViewModel.searchContent(sites, keyword, true);
++        mViewModel.searchContent(sites, keyword, true, allFinished -> {
++            if (isFinishing() || isDestroyed() || !mFallbackSearchActive) return;
++            if (mBinding.progressLayout.isProgress() && mQuickAdapter.isEmpty()) {
++                App.removeCallbacks(mR4);
++                mLastDetailError = getString(R.string.cinema_detail_no_alt_source);
++                showEmpty();
++            }
++        });
+     }
+ 
+     @Override
+     public void prepareSource(Vod item) {
++        mFallbackSearchActive = false;
++        mLastDetailError = "";
+         mVod.stopCommunitySkip();
+         getIntent().putExtra("key", item.getSiteKey());
+         getIntent().putExtra("pic", item.getPic());
+         getIntent().putExtra("id", item.getId());
+         getIntent().putExtra("playId", item.getPlayId());
+         if (!TextUtils.isEmpty(item.getPlayId())) getIntent().removeExtra("mark");
++        mBinding.progressLayout.showProgress();
++        showProgress();
+         mBinding.swipeLayout.setRefreshing(true);
+         mBinding.swipeLayout.setEnabled(false);
+         mBinding.scroll.scrollTo(0, 0);
+@@ -671,6 +721,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     @Override
+     public void renderDetail(Vod item, History history) {
+         mHistory = history;
++        mFallbackSearchActive = false;
++        mLastDetailError = "";
+         mBinding.swipeLayout.setRefreshing(false);
+         mBinding.progressLayout.showContent();
+         mBinding.name.setText(item.getName());
+@@ -786,6 +838,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+ 
+     @Override
+     public void showDetailMessage(String msg) {
++        if (!TextUtils.isEmpty(msg)) mLastDetailError = msg;
+         Notify.show(msg);
+     }
+ 
+@@ -799,6 +852,13 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
      }
  
@@ -11039,7 +11246,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      @Override
      public void showEpisodeReady(Episode item) {
          Notify.show(getString(R.string.play_ready, item.getName()));
-@@ -824,7 +858,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -824,15 +884,50 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      }
  
      private void checkLand() {
@@ -11048,7 +11255,51 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      private void showEmpty() {
-@@ -1000,6 +1034,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+-        showError(getString(R.string.error_detail));
++        mFallbackSearchActive = false;
++        mBinding.swipeLayout.setRefreshing(false);
++        String siteName = getSite().getName();
++        String message = !TextUtils.isEmpty(mLastDetailError)
++                ? mLastDetailError
++                : (!TextUtils.isEmpty(siteName)
++                        ? getString(R.string.cinema_detail_failed_site, siteName)
++                        : getString(R.string.error_detail));
++        showError(message);
++        if (mEmptyBinding != null) {
++            String title = getVodName();
++            mEmptyBinding.detailEmptyTitle.setText(title);
++            mEmptyBinding.detailEmptyTitle.setVisibility(TextUtils.isEmpty(title) ? View.GONE : View.VISIBLE);
++            mEmptyBinding.detailEmptyMessage.setText(message);
++            mEmptyBinding.detailEmptySwitch.setVisibility(TextUtils.isEmpty(title) ? View.GONE : View.VISIBLE);
++        }
+         mBinding.swipeLayout.setEnabled(true);
+         mBinding.progressLayout.showEmpty();
+     }
+ 
++    private void onRetryDetail() {
++        mFallbackSearchActive = false;
++        mLastDetailError = "";
++        mBinding.progressLayout.showProgress();
++        showProgress();
++        mVod.requestDetail();
++    }
++
++    private void onSwitchSourceFromEmpty() {
++        if (getVodName().isEmpty()) {
++            finish();
++            return;
++        }
++        mLastDetailError = "";
++        mFallbackSearchActive = true;
++        mBinding.progressLayout.showProgress();
++        showProgress();
++        onChange();
++    }
++
+     private void setText(Vod item) {
+         setText(mBinding.site, R.string.detail_site, getSite().getName());
+         setText(mBinding.director, R.string.detail_director, item.getDirector());
+@@ -1000,6 +1095,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      }
  
      private void onLock() {
@@ -11056,7 +11307,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          setLock(!isLock());
          setRequestedOrientation(getLockOrient());
          mKeyDown.setLock(isLock());
-@@ -1008,6 +1043,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1008,6 +1104,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      }
  
      private void onRotate() {
@@ -11065,7 +11316,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          setR1Callback();
          setRotate(!isRotate());
          setRequestedOrientation(PlaybackOrientation.getRotateOrientation(this));
-@@ -1123,6 +1160,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1123,6 +1221,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
  
      private void onEpisodes() {
          EpisodeListDialog.create().episodes(mEpisodeAdapter.getItems()).show(this);
@@ -11073,7 +11324,16 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      private void onChoose() {
-@@ -1152,21 +1190,42 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1142,7 +1241,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+     }
+ 
+     private void onSwipeRefresh() {
+-        if (mBinding.progressLayout.isEmpty()) mVod.requestDetail();
++        if (mBinding.progressLayout.isEmpty()) onRetryDetail();
+         else mVod.refresh();
+     }
+ 
+@@ -1152,21 +1251,42 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          return enter;
      }
  
@@ -11118,7 +11378,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          setFullscreen(false);
          if (isLand() && !player().isPortrait()) setTransition();
          setRequestedOrientation(PlaybackOrientation.getExitFullscreenOrientation(isPort()));
-@@ -1174,8 +1233,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1174,8 +1294,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          mBinding.control.title.setVisibility(View.INVISIBLE);
          setVideoView(false);
          mKeyDown.resetScale();
@@ -11130,7 +11390,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          hideControl();
      }
  
-@@ -1224,15 +1285,17 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1224,15 +1346,17 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      private void showControl() {
          if (service() == null || isInPictureInPictureMode()) return;
          mBinding.control.danmaku.setVisibility(isLock() || !player().haveDanmaku() ? View.GONE : View.VISIBLE);
@@ -11151,7 +11411,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
          mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
          mBinding.control.top.setVisibility(isLock() ? View.GONE : View.VISIBLE);
-@@ -1246,7 +1309,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1246,7 +1370,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      }
  
      private void hideSheet() {
@@ -11160,7 +11420,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      private void setTraffic() {
-@@ -1266,6 +1329,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1266,6 +1390,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
  
      @Override
      protected void onScrubbingChanged(boolean scrubbing) {
@@ -11168,7 +11428,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          if (scrubbing) App.removeCallbacks(mR1);
          else if (isVisible(mBinding.control.getRoot())) setR1Callback();
      }
-@@ -1514,6 +1578,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1514,6 +1639,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      }
  
      private void checkOrientation(VideoSize size) {
@@ -11176,7 +11436,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          if (isFullscreen() && !isRotate() && size.height > size.width) {
              setRequestedOrientation(PlaybackOrientation.getPortraitVideoSizeOrientation());
              setRotate(true);
-@@ -1526,7 +1591,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1526,7 +1652,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      private void changeHeight(VideoSize size) {
          if (isLand() || isFullscreen() || isInPictureInPictureMode()) return;
          int finalHeight = PlaybackOrientation.getVideoFrameHeight(size.width, size.height, size.pixelWidthHeightRatio,
@@ -11185,7 +11445,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          if (finalHeight == 0) return;
          if (mAnimator.isRunning()) mAnimator.cancel();
          if (finalHeight == mFrameParams.height) return;
-@@ -1585,8 +1650,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1585,8 +1711,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
  
      public void setRotate(boolean rotate) {
          this.rotate = rotate;
@@ -11195,7 +11455,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      private void notifyItemChanged(RecyclerView view, RecyclerView.Adapter<?> adapter) {
-@@ -1631,7 +1695,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1631,7 +1756,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
  
      @Override
      public void onSpeedUp() {
@@ -11204,7 +11464,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mBinding.widget.speed.setVisibility(View.VISIBLE);
          mBinding.widget.speed.startAnimation(ResUtil.getAnim(R.anim.forward));
          PlaybackAction.setSpeed(player(), mBinding.control.action.speed, PlayerSetting.getSpeed());
-@@ -1642,7 +1706,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1642,7 +1767,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          Float previousSpeed = temporarySpeed.end();
          mBinding.widget.speed.clearAnimation();
          mBinding.widget.speed.setVisibility(View.GONE);
@@ -11213,7 +11473,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      @Override
-@@ -1665,18 +1729,19 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1665,18 +1790,19 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
  
      @Override
      public void onFlingUp() {
@@ -11237,7 +11497,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          mBinding.widget.action.setImageResource(time > 0 ? R.drawable.ic_widget_forward : R.drawable.ic_widget_rewind);
          mBinding.widget.time.setText(player().getPositionTime(time));
          mBinding.widget.seek.setVisibility(View.VISIBLE);
-@@ -1685,6 +1750,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1685,6 +1811,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
  
      @Override
      public void onSeekEnd(long time) {
@@ -11245,7 +11505,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          if (mVod != null) mVod.onSeek();
          seekTo(time);
      }
-@@ -1700,6 +1766,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1700,6 +1827,8 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
          if (isLock()) return;
          if (!isFullscreen()) {
              enterFullscreen();
@@ -11254,7 +11514,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
          } else if (player().isPlaying()) {
              showControl();
              onPaused();
-@@ -1726,7 +1794,9 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1726,7 +1855,9 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      @Override
      protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
          super.onActivityResult(requestCode, resultCode, data);
@@ -11265,7 +11525,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      @Override
-@@ -1754,9 +1824,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1754,9 +1885,10 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      @Override
      public void onConfigurationChanged(@NonNull Configuration newConfig) {
          super.onConfigurationChanged(newConfig);
@@ -11278,7 +11538,7 @@ index bbf9551262cff634cd518e0872a8dd18b31ddf7b..70d1cf83adbb28ebbad7f1cc8b250851
      }
  
      @Override
-@@ -1768,7 +1839,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
+@@ -1768,7 +1900,6 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
      @Override
      protected void onStart() {
          super.onStart();
@@ -13102,7 +13362,7 @@ index 292ef8e6da74200c26f996d73c264a6b958d9198..e95ca2458e82bd753aa27c3749c2cd72
          VodPlayRequest request = VodPlayRequest.create("site", new Flag("line"), Episode.create("one", "id"));
          assertTrue(request.matches(VodPlayRequest.create("site", new Flag("line"), Episode.create("renamed", "id"))));
 diff --git a/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java b/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java
-index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd3768d1f9c4d 100644
+index 7bf678e239502d8aa03ae079a365c76f7b578d96..2eef10fd52a99d08cf4e8f34a8cd3246f3715ef7 100644
 --- a/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java
 +++ b/app/src/test/java/com/fongmi/android/tv/playback/vod/VodPlaybackControllerTest.java
 @@ -2,10 +2,18 @@ package com.fongmi.android.tv.playback.vod;
@@ -13148,7 +13408,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd376
      @Test
      public void shouldCaptureCurrentPositionBeforeStoppingAndRequestingRefresh() {
          Fixture fixture = new Fixture();
-@@ -116,11 +138,434 @@ public class VodPlaybackControllerTest {
+@@ -116,19 +138,488 @@ public class VodPlaybackControllerTest {
          assertEquals("episode-2", fixture.request.getId());
      }
  
@@ -13556,6 +13816,44 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd376
 +        assertTrue("Reverse play on last episode has previous episode as next", fixture.controller.hasNextEpisode());
 +    }
 +
++    @Test
++    public void shouldRenderEmptyDetailInsteadOfFinishingWhenCollectDetailIsEmpty() {
++        Fixture fixture = new Fixture();
++        fixture.fromCollect = true;
++        fixture.vodName = "沙丘3";
++        Result empty = Result.empty();
++        empty.setMsg("");
++
++        fixture.controller.onDetailResult(empty);
++
++        assertEquals("Must not silently close VideoActivity when collect detail fails", 0, fixture.finishes);
++        assertEquals("Must render empty/error detail state so user can switch source", 1, fixture.emptyDetails);
++    }
++
++    @Test
++    public void shouldDeliverErrorMessageBeforeRenderingEmptyDetail() {
++        Fixture fixture = new Fixture();
++        fixture.fromCollect = true;
++        fixture.vodName = "沙丘3";
++
++        fixture.controller.onDetailResult(Result.error("站点返回 403"));
++
++        assertEquals(0, fixture.finishes);
++        assertEquals(List.of("msg:站点返回 403", "emptyDetail"), fixture.detailEvents);
++    }
++
++    @Test
++    public void shouldScheduleFallbackTimeoutWhenManualSwitchSearchesAlternativeSites() {
++        Fixture fixture = new Fixture();
++        fixture.vodName = "沙丘3";
++        fixture.state.setSources(new ArrayList<>());
++
++        fixture.controller.manualSwitchSource();
++
++        assertEquals(1, fixture.fallbackScheduled);
++        assertEquals("沙丘3", fixture.lastSearchKeyword);
++    }
++
 +    private static Flag flag(String name) {
 +        Flag item = Flag.create(name);
 +        try {
@@ -13577,13 +13875,21 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd376
          final VodPlaybackController controller;
 +        String vodKey = "site_a";
 +        String vodId = "vod_a";
++        String vodName = "";
 +        String historyKey = "site_a@@@vod_a@@@0";
 +        History castHistory;
 +        EpisodeTarget missingEpisodeTarget;
          long playerPosition;
          long positionAtStop;
          long positionAtRequest;
-@@ -129,6 +574,7 @@ public class VodPlaybackControllerTest {
+         boolean timeshift;
+         boolean playerEmpty;
++        boolean fromCollect;
++        int finishes;
++        int emptyDetails;
++        int fallbackScheduled;
++        String lastSearchKeyword;
++        final List<String> detailEvents = new ArrayList<>();
          VodPlayRequest request;
  
          Fixture() {
@@ -13591,7 +13897,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd376
              history.setVodRemarks("Episode 1");
              history.setEpisodeUrl("episode-1");
              history.setOpening(C.TIME_UNSET);
-@@ -139,12 +585,18 @@ public class VodPlaybackControllerTest {
+@@ -139,12 +630,37 @@ public class VodPlaybackControllerTest {
              flag.getEpisodes().add(Episode.create("Episode 1", "episode-1"));
              flag.getEpisodes().add(secondEpisode);
              flag.toggle(true, flag.getEpisodes().get(0));
@@ -13603,7 +13909,26 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd376
                          switch (method.getName()) {
 +                            case "getVodKey": return vodKey;
 +                            case "getVodId": return vodId;
++                            case "getVodName": return vodName;
 +                            case "getHistoryKey": return historyKey;
++                            case "isFromCollect": return fromCollect;
++                            case "finishVod":
++                                finishes++;
++                                detailEvents.add("finish");
++                                return null;
++                            case "renderEmptyDetail":
++                                emptyDetails++;
++                                detailEvents.add("emptyDetail");
++                                return null;
++                            case "showDetailMessage":
++                                if (args[0] != null && !((String) args[0]).isEmpty()) detailEvents.add("msg:" + args[0]);
++                                return null;
++                            case "onDetailFallbackScheduled":
++                                fallbackScheduled++;
++                                return null;
++                            case "requestSearch":
++                                lastSearchKeyword = (String) args[1];
++                                return null;
 +                            case "takeCastHistory":
 +                                History taken = castHistory;
 +                                castHistory = null;
@@ -13611,7 +13936,7 @@ index 7bf678e239502d8aa03ae079a365c76f7b578d96..8432edc2aabdca58783fe91a627fd376
                              case "isPlayerEmpty": return playerEmpty;
                              case "isTimeshiftPlayback": return timeshift;
                              case "getPlayerPosition":
-@@ -152,14 +604,23 @@ public class VodPlaybackControllerTest {
+@@ -152,14 +668,23 @@ public class VodPlaybackControllerTest {
                                  return playerPosition;
                              case "stopPlaybackForRefresh":
                                  calls.add("stop");

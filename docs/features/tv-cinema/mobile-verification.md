@@ -180,3 +180,25 @@ Verified behaviors:
 - **ZSpace NAS live check (`/sata11/my/data/docker/cinema-sink/data/20261222.log`)**:
   - Verified via ZSpace local proxy that `20261222.log` (`5,279 B`, mtime `2026-12-22 01:14:20`) only contained Android 9 TV (`MiTV-MFTP0`) events and zero `mobile/0.2.5` entries, even though published `mobile-arm64_v8a-coexist.apk` `classes.dex` contained `192.168.31.236` / `1906/events` — directly confirming Android 17 `targetSdk=37` local network blocking without `ACCESS_LOCAL_NETWORK`.
 - **Remaining boundaries (`not_tested`)**: real Android 17 (`OPPO PLG110`) `ACCESS_LOCAL_NETWORK` system prompt grant + live upload to `192.168.31.236:1906`, ARMv7 mobile runtime, and public GitHub Release OTA round trip.
+
+---
+
+## 2026-12-22 Detail failure stay-on-page with one-tap source switch & sanitized source/playback diagnostics (`0.2.7` / `221065000`)
+
+- **Local signed Release APK**: `build/outputs/cinema-mobile-arm64.apk`
+  - Package: `com.mjnhmd.tvcinema`, `minSdk=24`, `targetSdk=37`, `abi=arm64-v8a`, `debug=false`, version `0.2.7` (`221065000`).
+  - Size: `75,698,216` bytes; SHA-256: `20db610231bfe07243f6a41e899f373d15653d4f18b282fb59794b0b09fdeb17`.
+  - Patch SHA-256 (`distribution/cinema.patch`): `c14794271bf029ddd791e061fed5d3c817695c60dce6d6eddb496bf9d462cc6e` (`distribution/cinema-danmaku.patch` untouched; clean sequential `git apply` verified on pristine `e780dc95`).
+- **Build, CI & unit checks**:
+  - `python3 scripts/cinema-prepare.py` & `python3 scripts/cinema-verify-inputs.py`: **PASS** (incl. new mobile layout overlay `distribution/overlay/view_detail_empty.xml`).
+  - `python3.10 -m unittest discover -s scripts/tests -p 'test_cinema_*.py' -v`: **PASS** (32/32).
+  - Targeted JVM unit tests (`playback.vod.*`, `CinemaCrashStoreTest`, `CinemaMobileFixesTest`, `CinemaUpdateTest`):
+    - `:app:testMobileArm64_v8aDebugUnitTest`: **PASS** (70/70, incl. 3 new `VodPlaybackControllerTest` tests for collect detail failure stay-on-page / message ordering / fallback search timeout + `CinemaEventLog.safeHost`/`safeError` redaction test).
+    - `:app:testLeanbackArmeabi_v7aDebugUnitTest`: **PASS** (68/68).
+  - Signed mobile Release build (`TV_VERSION_NAME=0.2.7 TV_VERSION_CODE=221065000 bash scripts/cinema-build.sh --mode mobile`): **PASS** (34 stripped `arm64-v8a` libs, `apksigner` + `aapt2` + `cinema-packaging.py` verified).
+- **Controlled API 36 phone emulator (`cinema-mobile-api36-arm64` / `emulator-5554`, stopped after verification; connected physical phone `8KE0220331007465` untouched)**:
+  - Full `CinemaMobileUiAndroidTest`: **PASS** (5/5 tests in `25.619s`), including `phoneCollectDetailFailureStaysOnDetailWithSwitchSourceAction`: verified `VideoActivity` stays open on empty collect detail, displays the dark failure card with「一键换源」/「重试」/「返回搜索」(visually inspected via `cinema-mobile-detail-empty.png`), and tapping「一键换源」switches cleanly to the candidate source and renders `测试线路`.
+  - Signed Release APK cold-launch smoke (`adb install -r` + `am start -W`): **PASS** (`LaunchState: COLD`, `TotalTime: 894ms`, `CrashReport: setCollectPrivacyInfo: true`, zero `AndroidRuntime:E`).
+- **Real device verification of prior `0.2.6` fix (`OPPO PLG110` / Android 17)**:
+  - Verified live via ZSpace NAS `/sata11/my/data/docker/cinema-sink/data/20261222.log` (64,880 B, 520 lines): Android 17 `ACCESS_LOCAL_NETWORK` grant unblocked LAN NAS upload (`[mobile/0.2.6/221059185]`), drained the persisted `0.2.5` offline crash queue cleanly, and `FolderActivity` exit completed with zero crashes.
+- **Remaining boundaries (`not_tested`)**: real phone live test of `0.2.7` new diagnostic log lines (`source detail fail` / `play start` / `play mpv fail`), ARMv7 mobile runtime, and public GitHub Release OTA round trip.

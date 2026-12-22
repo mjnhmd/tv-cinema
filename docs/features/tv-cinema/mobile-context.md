@@ -84,7 +84,23 @@
   - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `b9e5c8eda02bf0c463bba705b83672731e401e64d43d481cc83da5aad9896948`）、`distribution/baseline.json`、`distribution/overlay/cinema.xml`、`CinemaCrashStoreTest.java` 与 `CinemaMobileUiAndroidTest.java`。
   - 回归测试已验证先复现失败后通过；待本地 `0.2.6` Release 验完后本地提交并由小帅确认推送发版。
 
+## 2026-12-22 搜索进详情失败保留页面（一键换源）+ 源与播放失败诊断埋点（`0.2.7`）
+- **真机日志分析（`OPPO PLG110` / `0.2.6` / NAS `20261222.log` 520 行）**：
+  - `ACCESS_LOCAL_NETWORK` 在 Android 17 上验证生效，凌晨 `01:29` 的离线崩溃队列与 `07:46`–`07:51` 全量事件均已直达极空间 NAS；进出 `FolderActivity` 零崩溃。
+  - 发现「从搜索页点进详情页立刻退出」（0.58s–1.50s 内连续 3 次秒退回 `SearchActivity`）的根因：`CollectFragment` 传入 `collect=true` 且默认 `LEGACY` 模式，站点 `detailContent()` 返回空或异常被 `SiteViewModel` 转为 `Result.empty()` 后，`VodPlaybackController.detailEmpty()` 执行 `if (host.isFromCollect() || finish) host.finishVod()` 无提示直接关闭页面。
+  - 同时日志里 `detailContent` / `playerContent` 失败与 `MPV播放失败: error` 缺少 `siteKey`、流域名（脱敏）与底层错误码，无法直接定位失败站点或超时媒体流域名。
+- **修复与增强**：
+  - **1A 详情失败留页与一键换源**：
+    - `VodPlaybackController.detailEmpty()` 不再对 `isFromCollect() || finish` 静默 `finishVod()`，改为先透传 `showDetailMessage` 再调用 `renderEmptyDetail()`；`VodFallbackPolicy.search(..., true)` 同步挂上 10s 回退超时并防止空片名搜索。
+    - `ProgressLayout` 新增 `setEmptyView(View)`；新增手机专属暗色影院风空态卡片 `distribution/overlay/view_detail_empty.xml`（片名 + 失败源提示 + **一键换源** / **重试** / **返回搜索**）；`mobile/VideoActivity` 接入该卡片及 4 参 `searchContent(..., onComplete)`，无其他可用源时立刻提示 `未找到其他可用片源` 而不干等 10s。
+  - **脱敏诊断埋点（零改动 `cinema-danmaku.patch` 7 文件）**：
+    - `CinemaEventLog` 新增 `safeHost(url)`（仅保留 `scheme://host[:port]`，剥离凭证/路径/查询串）与 `safeError(Throwable)`（脱敏异常类+摘要）。
+    - `SiteViewModel` 补齐 `source detail empty/fail` 与 `source playurl empty/fail`；`PlaybackActivity.startPlayer` 记录 `play start`（`flag`/`parse`/`host`/`fmt`）；`MpvPlayer` 记录 `play mpv fail`（`code`/`err`/`host`/`hwdec`）。
+- **当前状态**：
+  - 所有改动已同步至 `distribution/cinema.patch`（SHA-256 `c14794271bf029ddd791e061fed5d3c817695c60dce6d6eddb496bf9d462cc6e`）、`distribution/baseline.json`、`distribution/overlay/view_detail_empty.xml`、`CinemaEventLog.java`、`cinema.xml`、`CinemaCrashStoreTest.java` 与 `CinemaMobileUiAndroidTest.java`。
+  - 双端单测（手机 70/70、TV 68/68）与 5 项 API 36 模拟器 UI 回归全部通过（已截图核验失败卡片与点击「一键换源」切换备用源成功）。
+
 ## Next steps
-1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.6`（TV ARMv7 + 手机 ARM64）。
-2. 在 `OPPO PLG110`（Android 17）安装 `0.2.6`，启动后允许「本地网络」权限，验证：打开并退出文件夹/搜索页不再崩溃、首页内容正常、NAS `20261222.log` 收到 `[mobile/0.2.6/...]` 日志。
-3. Real phone Android 17 `ACCESS_LOCAL_NETWORK` runtime prompt and live LAN reachability to `192.168.31.236:1906` from this Mac remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.
+1. 经小帅明确确认后执行 `git push` 并通过 `.github/workflows/cinema-armv7.yml`（`publish=true`）发布 `TV Cinema 0.2.7`（TV ARMv7 + 手机 ARM64）。
+2. 真机升级 `0.2.7` 验证搜索点击失败源不再秒退、可一键换源，并在 NAS 日志里查看新补齐的 `source detail fail` / `play start` / `play mpv fail` 诊断明细。
+3. Real phone ARMv7 runtime and public GitHub OTA round trip remain `not_tested`. Optional inherited ARM32 `mitv:` vendor support is not proven on ARM64-only phones.

@@ -152,4 +152,18 @@ public final class CinemaCrashStoreTest {
         assertFalse(CrashActivity.shouldSuppressNextHomeLoad(""));
         assertFalse(CrashActivity.shouldSuppressNextHomeLoad(null));
     }
+
+    @Test
+    public void eventLogHelpersRedactUrlsAndTokens() {
+        assertEquals("https://cdn.example.com:8443",
+                CinemaEventLog.safeHost("https://user:secret@cdn.example.com:8443/live/stream.m3u8?token=abc123#frag"));
+        assertEquals("http://127.0.0.1:9978",
+                CinemaEventLog.safeHost("http://127.0.0.1:9978/proxy?do=quark&cookie=secret"));
+        assertEquals("-", CinemaEventLog.safeHost(""));
+
+        String err = CinemaEventLog.safeError(new RuntimeException("GET https://cdn.example.com/a?token=secret failed"));
+        assertTrue(err.startsWith("RuntimeException:"));
+        assertTrue(err.contains("<url>"));
+        assertFalse("Secret query parameter must never leak into logs", err.contains("secret"));
+    }
 }

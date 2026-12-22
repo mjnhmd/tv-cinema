@@ -10,6 +10,7 @@ import com.fongmi.android.tv.BuildConfig;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.net.URI;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -239,5 +240,36 @@ public final class CinemaEventLog {
     private static String trim(String detail) {
         String value = detail.replace('\n', ' ').replace('\r', ' ');
         return value.length() <= MAX_DETAIL ? value : value.substring(0, MAX_DETAIL) + "…(" + value.length() + ")";
+    }
+
+    /** Returns only scheme://host[:port] without userinfo, path, query, or fragment. */
+    public static String safeHost(String url) {
+        if (url == null || url.isEmpty()) return "-";
+        try {
+            URI uri = URI.create(url.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (host == null || host.isEmpty()) return scheme == null || scheme.isEmpty() ? "-" : scheme;
+            int port = uri.getPort();
+            StringBuilder sb = new StringBuilder();
+            if (scheme != null && !scheme.isEmpty()) sb.append(scheme).append("://");
+            sb.append(host);
+            if (port > 0) sb.append(':').append(port);
+            return sb.toString();
+        } catch (RuntimeException ignored) {
+            return "invalid";
+        }
+    }
+
+    /** Compact, redacted error label safe for event logs (strips URL query/userinfo). */
+    public static String safeError(Throwable error) {
+        if (error == null) return "unknown";
+        String type = error.getClass().getSimpleName();
+        String msg = error.getMessage();
+        if (msg == null || msg.isEmpty()) return type;
+        String cleaned = msg.replace('\n', ' ').replace('\r', ' ')
+                .replaceAll("https?://[^\\s\"'<>]+", "<url>");
+        if (cleaned.length() > 96) cleaned = cleaned.substring(0, 96);
+        return type + ":" + cleaned;
     }
 }
