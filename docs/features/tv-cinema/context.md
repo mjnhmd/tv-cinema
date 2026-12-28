@@ -1,5 +1,25 @@
 # TV Cinema: television redesign
 
+## TMDB default proxy route recovery, hero rotation race/deadlock, and compact refresh fixes (0.2.8) — 2026-12-28
+- **Problem**: User reported the TV homepage stopped showing top hero drama artwork and stopped auto-rotating.
+- **Root cause** (confirmed via NAS logs `20261213.log`..`20261228.log` for `MiTV-MFTP0` on Beijing China Mobile broadband, DNS probes, and direct TLS probes):
+  1. `t.coolmarket.eu.org` succeeded 56/56 times through `2026-12-19 13:24`, then failed 100% (120+ failures, uninterrupted calls hitting `TmdbNetwork` 8s `readTimeout`) starting `2026-12-20 13:25`. On `2026-12-19 22:24` (`14:24 UTC`), Huawei Cloud split-DNS pointed China Mobile/Unicom to non-Cloudflare HK IP `152.175.246.56` (`AS154321 CORENET CLOUD`), while China Telecom still resolved to Cloudflare `108.162.198.64`. `assets.rexnow.tv` still returned `200 OK` (hero text/dots), but all hero/poster image URLs resolved under `https://t.coolmarket.eu.org/t/p/...` via `OkGlideModule -> TmdbNetwork`. Direct probes to Cloudflare edges (`104.16.0.1`, `104.17.0.1`, `108.162.198.64`, `172.64.229.66`) return `HTTP/2 200` in ~0.2–0.3s with a valid `*.coolmarket.eu.org` cert (`GTS Root R4 -> GlobalSign Root CA`).
+  2. `CloudflareRouteFallback` gated fallback on `allCloudflare(dns, host)`, which returned `false` for `152.175.246.56` and disabled recovery completely.
+  3. `DiscoverHeroPresenter` had two bugs: `AUTO_DELAY` (7s) < `TmdbNetwork` `readTimeout` (8s) caused `advance()` to `ImgUtil.clear(nextView)` and cancel an in-flight initial artwork load before fallback could complete; and `onLoadFailed()` never called `switchText()` or advanced past a broken URL, permanently deadlocking on slide 0.
+  4. `PosterHomeController.refresh()` in compact mode lacked a `rexLoader.isLoading()` guard, so startup `ConfigEvent.VOD -> RefreshEvent.HOME` cancelled in-flight TMDB/Rex requests mid-flight before `CloudflareRouteFallback` could fire.
+- **Changes**:
+  - `CloudflareRouteFallback.java`: added `knownCloudflareHost` predicate and `onRecovered` callback, added `108.162.198.64` to `defaultEdges()`, increased `MEMORY_MS` from 1 min to 10 min, and refined `retryable()` so transport-reset `SSLHandshakeException` recovers while `SSLPeerUnverifiedException` / `GeneralSecurityException` certificate errors never fall back.
+  - `TmdbNetwork.java`: added `isDefaultCloudflareHost()` (strictly scoped to default `t.coolmarket.eu.org` proxy; never custom proxy or direct mode) and logged `CinemaEventLog.event("tmdb", "route fallback", "host=" + host)` once per recovery window.
+  - `DiscoverHeroPresenter.java`: added `loadingArtwork` guard so `advance()` waits for in-flight artwork loads instead of clearing them; added `nextAdvanceIndex()` and `failedAdvanceOffset` / `handleAdvanceFailure()` so failed slides are skipped when real artwork is displayed, and text/copy keeps rotating over the placeholder when all images fail while still retrying Glide loads for automatic recovery.
+  - `PosterHomeController.java`: added `rexLoader.isLoading()` guard to compact `refresh()`.
+  - Added regression tests in `CloudflareRouteFallbackTest`, `TmdbEndpointTest`, `DiscoverHeroRotationTest`, and `distribution/overlay/CinemaRedesignUiTest.java`.
+- **Verification**:
+  - `distribution/cinema.patch` (191 files, `cinemaPatchSha256: 4c9c05d11ff8c126988f50f1178065005f9afab4c7852efdf5a84aa21e5b3104`) and `distribution/baseline.json`.
+  - `scripts/cinema-prepare.py`, `scripts/cinema-verify-inputs.py`, pristine `e780dc95` sequential `git apply` (`cinema.patch` + `cinema-danmaku.patch`), and `scripts/tests/test_cinema_*.py` (32/32): PASS.
+  - Gradle JVM tests + Leanback AndroidTest compile (`BUILD SUCCESSFUL`): `:catvod:testDebugUnitTest` 9/9 PASS, `:app:testLeanbackArmeabi_v7aDebugUnitTest` 51/51 PASS, `:app:testMobileArm64_v8aDebugUnitTest` 18/18 PASS, `:app:compileLeanbackArmeabi_v7aDebugAndroidTestJavaWithJavac` PASS.
+  - Local signed TV ARMv7 Release (`0.2.8` / `221625000`): `build/outputs/tv-cinema-armv7.apk` (79,490,017 B, SHA-256 `e0e68f9bd17eb4756590b7d67896d32d51119290d7781508e69e7fe47cd05ecc`), `BUILD SUCCESSFUL in 3m 43s`, `package=com.mjnhmd.tvcinema minSdk=24 abi=armeabi-v7a debug=false`, `apksigner` and `scripts/cinema-packaging.py` (38 stripped native libs, 2 test-free archives, matching hashes) PASS.
+- **Remaining gap**: Real 32-bit ARMv7 Android 9 Xiaomi TV (`MiTV-MFTP0`, Beijing China Mobile broadband) OTA upgrade and live recovery verification (NAS `tmdb route fallback` / `200 OK` logs) after release publication.
+
 ## Full-bleed Home & Discover hero + auto-rotation — 2026-12-21
 - **Problem**: User reported a harsh horizontal seam between the top bar and the hero recommendation area on both Home (`HomeActivity`) and Discover (`DiscoverActivity`), and requested restoring the previous full-bleed hero effect with automatic rotation.
 - **Root cause**:

@@ -11,6 +11,7 @@ import com.fongmi.android.tv.ui.custom.CinemaSitePool;
 import com.fongmi.android.tv.ui.custom.CinemaSkipShortcut;
 import com.fongmi.android.tv.ui.custom.CustomKeyDownVod;
 import com.fongmi.android.tv.ui.holder.CinemaSearchCardHolder;
+import com.fongmi.android.tv.ui.presenter.DiscoverHeroPresenter;
 
 import org.junit.Test;
 
@@ -189,6 +190,20 @@ public class CinemaRedesignUiTest {
         // A brand-new independent press (repeat 0, different downTime) releases suppression.
         assertEquals(CustomKeyDownVod.LONG_DOWN_RELEASE,
                 CustomKeyDownVod.classifyLongDownContinuation(1000L, KeyEvent.ACTION_DOWN, 0, 2500L));
+    }
+
+    @Test
+    public void heroNextAdvanceIndexSkipsFailedCandidatesWithoutStalling() {
+        assertEquals(1, DiscoverHeroPresenter.nextAdvanceIndex(0, 5, 0));
+        assertEquals(2, DiscoverHeroPresenter.nextAdvanceIndex(0, 5, 1));
+        assertEquals(3, DiscoverHeroPresenter.nextAdvanceIndex(0, 5, 2));
+        assertEquals(4, DiscoverHeroPresenter.nextAdvanceIndex(0, 5, 3));
+        assertEquals(1, DiscoverHeroPresenter.nextAdvanceIndex(0, 5, 4));
+        assertEquals(0, DiscoverHeroPresenter.nextAdvanceIndex(4, 5, 0));
+        assertEquals(1, DiscoverHeroPresenter.nextAdvanceIndex(4, 5, 1));
+        assertEquals(1, DiscoverHeroPresenter.nextAdvanceIndex(0, 2, 0));
+        assertEquals(1, DiscoverHeroPresenter.nextAdvanceIndex(0, 2, 3));
+        assertEquals(0, DiscoverHeroPresenter.nextAdvanceIndex(0, 1, 0));
     }
 
     private static Vod vod(String siteKey, String siteName, String id, String name, String remarks) {
